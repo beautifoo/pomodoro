@@ -64,9 +64,11 @@ jobs:
       - run: bunx tsc -p packages/pi
       - run: bun scripts/pi-smoke.ts
 
-  # Publishes each package whose version isn't on npm yet, through npm trusted publishing: no token.
+  # Publishes each package whose version is not on npm yet, through npm trusted publishing: no token. It waits for the
+  # checks on the oldest and newest Claude Code and on the newest Pi. A blocked publish runs again at the next push, but
+  # a published version is final.
   publish:
-    needs: plugin
+    needs: [plugin, pi]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
