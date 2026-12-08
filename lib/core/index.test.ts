@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import plugin from '../../packages/claude/.claude-plugin/plugin.json'
 import {
 	CHIME,
@@ -309,50 +309,90 @@ test('a gap with no tick (sleep, no session open) counts as a break', async () =
 	expect(w.notified.length).toBe(1)
 })
 
-test('stop cancels the clock, and no tick runs after it', async () => {
-	const w = world()
-	const pomodoro = start(w)
-	await w.settle()
-	expect(w.pending()).toBe(1)
-	pomodoro.stop()
-	expect(w.pending()).toBe(0)
-	const [shown, ran] = [w.shows.length, w.runs.length]
-	await w.advance(10 * MINUTE)
-	expect([w.shows.length, w.runs.length]).toEqual([shown, ran])
+describe('stop cancels the clock, and no tick runs after it', () => {
+	// The clock before and after the stop, and what was shown and run then, 10 minutes later.
+	const stopped = async () => {
+		const w = world()
+		const pomodoro = start(w)
+		await w.settle()
+		const pendingBefore = w.pending()
+		pomodoro.stop()
+		const pendingAfter = w.pending()
+		const [shown, ran] = [w.shows.length, w.runs.length]
+		await w.advance(10 * MINUTE)
+		return { w, pendingBefore, pendingAfter, shown, ran }
+	}
 
-	// Stopped while its first tick is under way: that tick carries out nothing, so a session that took its place doesn't
-	// see its count.
-	const early = world()
-	start(early).stop()
-	await early.advance(10 * MINUTE)
-	expect(early.shows.length).toBe(0)
-	expect(early.store.timer).toBeUndefined()
-	expect(early.pending()).toBe(0)
+	test('the clock is set before the stop', async () => {
+		expect((await stopped()).pendingBefore).toBe(1)
+	})
+
+	test('the stop cancels the clock', async () => {
+		expect((await stopped()).pendingAfter).toBe(0)
+	})
+
+	test('nothing is shown or run after the stop', async () => {
+		const { w, shown, ran } = await stopped()
+		expect([w.shows.length, w.runs.length]).toEqual([shown, ran])
+	})
 })
 
-test("over SSH ioreg never runs: the person's prompts stand in, and 3 minutes without one is a break, 2 is not", async () => {
-	const w = world()
-	const pomodoro = start(w, {}, { remote: true })
-	await w.settle()
-	await pomodoro.prompt()
-	await w.advance(3 * MINUTE)
-	expect(w.runs).toEqual([])
+// Stopped while its first tick is under way: that tick carries out nothing, so a session that took its place doesn't see
+// its count.
+describe('a stop while the first tick is under way', () => {
+	const stoppedEarly = async () => {
+		const w = world()
+		start(w).stop()
+		await w.advance(10 * MINUTE)
+		return w
+	}
+
+	test('shows no count', async () => {
+		expect((await stoppedEarly()).shows.length).toBe(0)
+	})
+
+	test('saves no timer', async () => {
+		expect((await stoppedEarly()).store.timer).toBeUndefined()
+	})
+
+	test('leaves no clock', async () => {
+		expect((await stoppedEarly()).pending()).toBe(0)
+	})
+})
+
+describe("over SSH ioreg never runs: the person's prompts stand in, and 3 minutes without one is a break, 2 is not", () => {
+	const remote = async () => {
+		const w = world()
+		const pomodoro = start(w, {}, { remote: true })
+		await w.settle()
+		await pomodoro.prompt()
+		await w.advance(3 * MINUTE)
+		return w
+	}
+
+	test('ioreg never runs', async () => {
+		expect((await remote()).runs).toEqual([])
+	})
+
 	// No prompt before the first tick: nothing to say the person was there, nor how long they were away. Each label once,
 	// as it changed.
-	expect(
-		w.shows
-			.map(({ label }) => label)
-			.filter((label, i, all) => {
-				const [previous] = all.slice(i - 1, i)
-				return label !== previous
-			}),
-	).toEqual([
-		'🍅 on a break',
-		'🍅 1 of 4 · 0/25m',
-		'🍅 1 of 4 · 1/25m',
-		'🍅 1 of 4 · 2/25m',
-		'🍅 on a break',
-	])
+	test('3 minutes without a prompt is a break, 2 is not', async () => {
+		const w = await remote()
+		expect(
+			w.shows
+				.map(({ label }) => label)
+				.filter((label, i, all) => {
+					const [previous] = all.slice(i - 1, i)
+					return label !== previous
+				}),
+		).toEqual([
+			'🍅 on a break',
+			'🍅 1 of 4 · 0/25m',
+			'🍅 1 of 4 · 1/25m',
+			'🍅 1 of 4 · 2/25m',
+			'🍅 on a break',
+		])
+	})
 })
 
 test("one check-in per pomodoro, so one until a break, on a main-loop tool result, kept so that a reloaded instance doesn't give it again", async () => {
@@ -392,33 +432,59 @@ test('a check-in kept by 0.7.0 later in the stretch is not given again', async (
 	expect(await pomodoro.maybeCheckIn()).toBeNull()
 })
 
-test('a break clears the check-in due', async () => {
-	let leftAt = Infinity
-	const w = world({ idle: (now) => (now >= leftAt ? now - leftAt : 0) })
-	const pomodoro = start(w)
-	await w.advance(26 * MINUTE)
-	leftAt = w.now()
-	await w.advance(6 * MINUTE)
-	expect(w.label()).toBe('🍅 on a break')
-	expect(await pomodoro.maybeCheckIn()).toBeNull()
+describe('a break clears the check-in due', () => {
+	// 26 minutes in, then away for 6.
+	const afterBreak = async () => {
+		let leftAt = Infinity
+		const w = world({ idle: (now) => (now >= leftAt ? now - leftAt : 0) })
+		const pomodoro = start(w)
+		await w.advance(26 * MINUTE)
+		leftAt = w.now()
+		await w.advance(6 * MINUTE)
+		return { w, pomodoro }
+	}
+
+	test('the person is on a break', async () => {
+		expect((await afterBreak()).w.label()).toBe('🍅 on a break')
+	})
+
+	test('no check-in is given', async () => {
+		const { pomodoro } = await afterBreak()
+		expect(await pomodoro.maybeCheckIn()).toBeNull()
+	})
 })
 
-test("the check-in's summary is logged from the first reply that has one", async () => {
-	const w = world()
-	const pomodoro = start(w)
-	// No summary is awaited before the check-in.
-	await pomodoro.reply('Pomodoro: early.')
-	await w.advance(26 * MINUTE)
-	expect((await pomodoro.maybeCheckIn())?.checkIn).toBeDefined()
-	await pomodoro.reply('Wrote a.txt.')
-	await pomodoro.reply('Done.\n\nPomodoro: on the goal.')
-	await pomodoro.reply('Pomodoro: again.')
-	// Only the tool result that carries the check-in starts a wait.
-	expect(await pomodoro.maybeCheckIn()).toBeNull()
-	await pomodoro.reply('Pomodoro: after another tool result.')
-	expect(w.store.checkIns).toEqual([
-		{ at: T0 + 26 * MINUTE, text: 'Pomodoro: on the goal.' },
-	])
+describe("the check-in's summary is logged from the first reply that has one", () => {
+	// A summary before the check-in, the check-in, replies with and without one, and another tool result.
+	const replied = async () => {
+		const w = world()
+		const pomodoro = start(w)
+		// No summary is awaited before the check-in.
+		await pomodoro.reply('Pomodoro: early.')
+		await w.advance(26 * MINUTE)
+		const maybeNote = await pomodoro.maybeCheckIn()
+		await pomodoro.reply('Wrote a.txt.')
+		await pomodoro.reply('Done.\n\nPomodoro: on the goal.')
+		await pomodoro.reply('Pomodoro: again.')
+		// Only the tool result that carries the check-in starts a wait.
+		const maybeNext = await pomodoro.maybeCheckIn()
+		await pomodoro.reply('Pomodoro: after another tool result.')
+		return { w, maybeNote, maybeNext }
+	}
+
+	test('the check-in is given', async () => {
+		expect((await replied()).maybeNote?.checkIn).toBeDefined()
+	})
+
+	test('the next tool result gives none', async () => {
+		expect((await replied()).maybeNext).toBeNull()
+	})
+
+	test('only the first summary after the check-in is logged', async () => {
+		expect((await replied()).w.store.checkIns).toEqual([
+			{ at: T0 + 26 * MINUTE, text: 'Pomodoro: on the goal.' },
+		])
+	})
 })
 
 test('a summary in a later turn is logged too', async () => {
@@ -455,21 +521,35 @@ test('a long summary is cut to 4,000 characters', async () => {
 	expect(texts(w.store.checkIns)).toEqual([`Pomodoro: ${'x'.repeat(3_990)}`])
 })
 
-test("check-ins 2 days old are dropped, and /pomodoro today lists only today's", async () => {
-	const w = world({
-		seed: {
-			checkIns: [
-				{ at: T0 - 2 * DAY, text: 'Two days ago.' },
-				{ at: T0 - DAY, text: 'Yesterday.' },
-			],
-		},
+describe("check-ins 2 days old are dropped, and /pomodoro today lists only today's", () => {
+	// A log from 2 days ago and yesterday, and today's summary.
+	const withLog = async () => {
+		const w = world({
+			seed: {
+				checkIns: [
+					{ at: T0 - 2 * DAY, text: 'Two days ago.' },
+					{ at: T0 - DAY, text: 'Yesterday.' },
+				],
+			},
+		})
+		const pomodoro = await checkedIn(w)
+		await pomodoro.reply('Pomodoro: today.')
+		return { w, pomodoro }
+	}
+
+	test('the log keeps yesterday and today', async () => {
+		expect(texts((await withLog()).w.store.checkIns)).toEqual([
+			'Yesterday.',
+			'Pomodoro: today.',
+		])
 	})
-	const pomodoro = await checkedIn(w)
-	await pomodoro.reply('Pomodoro: today.')
-	expect(texts(w.store.checkIns)).toEqual(['Yesterday.', 'Pomodoro: today.'])
-	expect(await pomodoro.command('today')).toMatch(
-		/^Today: 🍅 1 pomodoro \(yesterday 0\), 0 long breaks, 0 late breaks, longest 26m\n\d\d:\d\d {2}Pomodoro: today\.$/,
-	)
+
+	test("/pomodoro today lists only today's", async () => {
+		const { pomodoro } = await withLog()
+		expect(await pomodoro.command('today')).toMatch(
+			/^Today: 🍅 1 pomodoro \(yesterday 0\), 0 long breaks, 0 late breaks, longest 26m\n\d\d:\d\d {2}Pomodoro: today\.$/,
+		)
+	})
 })
 
 test('/pomodoro today with nothing yet', async () => {
@@ -652,27 +732,39 @@ test('two sessions add each pomodoro and each break to the tally once', async ()
 })
 
 // Yesterday from its first minute, and nothing from the day before.
-test("yesterday's count, and the tally keeps today and yesterday", async () => {
-	const pomodoroAt = (at: number): TallyEntry => ({ at, kind: 'pomodoro' })
-	const w = worldAt(NINE, {
-		seed: {
-			tally: [
-				pomodoroAt(NINE - 2 * DAY),
-				pomodoroAt(NINE - DAY),
-				pomodoroAt(NINE - DAY + 25 * MINUTE),
-			],
-		},
+describe("yesterday's count, and the tally keeps today and yesterday", () => {
+	// A pomodoro from the day before yesterday, two from yesterday, and one today.
+	const tallied = async () => {
+		const pomodoroAt = (at: number): TallyEntry => ({ at, kind: 'pomodoro' })
+		const w = worldAt(NINE, {
+			seed: {
+				tally: [
+					pomodoroAt(NINE - 2 * DAY),
+					pomodoroAt(NINE - DAY),
+					pomodoroAt(NINE - DAY + 25 * MINUTE),
+				],
+			},
+		})
+		const pomodoro = start(w)
+		await w.set(nine(26))
+		return { w, pomodoro }
+	}
+
+	test("/pomodoro today counts yesterday's", async () => {
+		const { pomodoro } = await tallied()
+		expect(await pomodoro.command('today')).toBe(
+			'Today: 🍅 1 pomodoro (yesterday 2), 0 long breaks, 0 late breaks, longest 26m',
+		)
 	})
-	const pomodoro = start(w)
-	await w.set(nine(26))
-	expect(await pomodoro.command('today')).toBe(
-		'Today: 🍅 1 pomodoro (yesterday 2), 0 long breaks, 0 late breaks, longest 26m',
-	)
-	expect((w.store.tally as TallyEntry[]).map((entry) => entry.at)).toEqual([
-		NINE - DAY,
-		NINE - DAY + 25 * MINUTE,
-		nine(25),
-	])
+
+	test('the tally keeps today and yesterday', async () => {
+		const { w } = await tallied()
+		expect((w.store.tally as TallyEntry[]).map((entry) => entry.at)).toEqual([
+			NINE - DAY,
+			NINE - DAY + 25 * MINUTE,
+			nine(25),
+		])
+	})
 })
 
 // Zurich's 25 October 2026 has 25 hours, so its first minute is more than 2 days before the next day's last.
@@ -899,20 +991,30 @@ test('3 minutes away is a break, 2 minutes 59 is not', async () => {
 	expect(w.label()).toBe('🍅 on a break')
 })
 
-test('2 minutes 40 seconds away is no break', async () => {
+describe('2 minutes 40 seconds away is no break', () => {
 	// In use to 10 minutes in, away for 2 minutes 40 seconds, then in use again.
-	const w = world({
-		idle: inputs([
-			...steady(T0, T0 + 10 * MINUTE),
-			...steady(T0 + 12 * MINUTE + 40_000, T0 + 30 * MINUTE),
-		]),
+	const shortAway = async () => {
+		const w = world({
+			idle: inputs([
+				...steady(T0, T0 + 10 * MINUTE),
+				...steady(T0 + 12 * MINUTE + 40_000, T0 + 30 * MINUTE),
+			]),
+		})
+		start(w)
+		await w.set(T0 + 30 * MINUTE)
+		return w
+	}
+
+	test('the pomodoro goes on to its end', async () => {
+		expect((await shortAway()).label()).toBe('🍅 1 of 4 · 25/25m')
 	})
-	start(w)
-	await w.set(T0 + 30 * MINUTE)
-	expect(w.label()).toBe('🍅 1 of 4 · 25/25m')
-	expect((w.store.tally as TallyEntry[]).map((entry) => entry.kind)).toEqual([
-		'pomodoro',
-	])
+
+	test('the tally has the pomodoro and no break', async () => {
+		const w = await shortAway()
+		expect((w.store.tally as TallyEntry[]).map((entry) => entry.kind)).toEqual([
+			'pomodoro',
+		])
+	})
 })
 
 // The return counts from the input the first of the two ticks saw, not the second, so it doesn't make the break longer.
@@ -1094,24 +1196,36 @@ test("the password typed across a tick doesn't end the break", async () => {
 
 // The second unlocked tick that sees input reads the return, from the input the first saw, so a lock of up to about 2 minutes 50
 // seconds is no break.
-test('a short lock is no break when the person is back right after it', async () => {
-	for (const [from, to] of [
-		[10 * MINUTE + 5_000, 12 * MINUTE + 5_000],
-		[10 * MINUTE + 30_000, 13 * MINUTE + 5_000],
-	] as const) {
-		const w = world({
-			idle: inputs([
-				...steady(T0, T0 + from),
-				...steady(T0 + to, T0 + 16 * MINUTE + 5_000),
-			]),
-			locked: (now) => now >= T0 + from && now < T0 + to,
+describe.each([
+	[10 * MINUTE + 5_000, 12 * MINUTE + 5_000],
+	[10 * MINUTE + 30_000, 13 * MINUTE + 5_000],
+] as const)(
+	'a lock from %d to %d ms in, with the person back right after it',
+	(from, to) => {
+		const locked = async () => {
+			const w = world({
+				idle: inputs([
+					...steady(T0, T0 + from),
+					...steady(T0 + to, T0 + 16 * MINUTE + 5_000),
+				]),
+				locked: (now) => now >= T0 + from && now < T0 + to,
+			})
+			start(w)
+			await w.set(T0 + 16 * MINUTE)
+			return w
+		}
+
+		test('is no break', async () => {
+			expect((await locked()).shows.map((show) => show.label)).not.toContain(
+				'🍅 on a break',
+			)
 		})
-		start(w)
-		await w.set(T0 + 16 * MINUTE)
-		expect(w.shows.map((show) => show.label)).not.toContain('🍅 on a break')
-		expect(w.label()).toBe('🍅 1 of 4 · 16/25m')
-	}
-})
+
+		test('leaves the pomodoro going on', async () => {
+			expect((await locked()).label()).toBe('🍅 1 of 4 · 16/25m')
+		})
+	},
+)
 
 test("a prompt is the person's own input: it ends a break", async () => {
 	// In use to 10 minutes in, then a prompt at 14 that ioreg doesn't see.

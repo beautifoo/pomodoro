@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import fc from 'fast-check'
 import { LANGUAGES, type Language, languageOf, messages } from './messages'
 
@@ -121,26 +121,46 @@ const said = (language: Language) => {
 	]
 }
 
-test('every language says everything in its own words', () => {
-	const english = said('en')
-	for (const language of LANGUAGES) {
-		const own = said(language)
-		expect(own.join('\n')).not.toContain('undefined')
-		expect(own.every((text) => text.trim() !== '')).toBe(true)
-		if (language !== 'en')
-			for (const [i, text] of own.entries()) expect(text).not.toBe(english[i])
-	}
+test.each([...LANGUAGES])('%s says nothing undefined', (language) => {
+	expect(said(language).join('\n')).not.toContain('undefined')
 })
 
-test('English reads as it always has', () => {
+test.each([...LANGUAGES])('%s says nothing empty', (language) => {
+	expect(said(language).filter((text) => text.trim() === '')).toEqual([])
+})
+
+// Each language says everything in its own words, not in English's.
+test.each(LANGUAGES.filter((language) => language !== 'en'))(
+	'%s says nothing as English says it',
+	(language) => {
+		const english = said('en')
+		expect(
+			said(language).filter((text, i) => {
+				const [same] = english.slice(i, i + 1)
+				return text === same
+			}),
+		).toEqual([])
+	},
+)
+
+describe('English reads as it always has', () => {
 	const { en } = messages
-	expect(en.count(3, 12)).toBe('3 of 4 · 12/25m')
-	expect(en.today(DAY)).toBe(
-		'Today: 🍅 3 pomodoros (yesterday 2), 1 long break, 2 late breaks, longest 75m',
-	)
-	expect(en.quietOn).toBe(
-		'Quiet is on: no alerts or check-ins for 109 minutes, or until you run /pomodoro quiet again, or lock the screen or close the lid for 3 minutes. The count goes on.',
-	)
+
+	test('the count', () => {
+		expect(en.count(3, 12)).toBe('3 of 4 · 12/25m')
+	})
+
+	test("today's tally", () => {
+		expect(en.today(DAY)).toBe(
+			'Today: 🍅 3 pomodoros (yesterday 2), 1 long break, 2 late breaks, longest 75m',
+		)
+	})
+
+	test('quiet on', () => {
+		expect(en.quietOn).toBe(
+			'Quiet is on: no alerts or check-ins for 109 minutes, or until you run /pomodoro quiet again, or lock the screen or close the lid for 3 minutes. The count goes on.',
+		)
+	})
 })
 
 // A count and a fraction.
