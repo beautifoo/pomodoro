@@ -151,6 +151,13 @@ export interface Host {
 // The pomodoro whose check-in the session got. A reload forgets a summary still awaited.
 export type Kept = number
 
+// The check-in for the agent, and the line that tells the person.
+interface CheckInNote {
+	checkIn: string
+	notice: string
+}
+type MaybeCheckInNote = CheckInNote | null
+
 // One session's: each agent passes it the session's events.
 export type Instance = {
 	// The clock: only where the count shows.
@@ -160,12 +167,9 @@ export type Instance = {
 	tick: () => Promise<void>
 	// A prompt the person submitted: their own input. The agent's own work isn't the person there.
 	prompt: () => Promise<void>
-	// What goes with a tool result of the main loop: the check-in once a pomodoro is up, with the line that tells the
-	// person. Once per pomodoro, and none due before the Mac slept.
-	toolResult: () => Promise<{
-		checkIn?: string
-		notice?: string
-	}>
+	// On a tool result of the main loop: the check-in once a pomodoro is up, with the line that tells the person. Once per
+	// pomodoro, and none due before the Mac slept.
+	maybeCheckIn: () => Promise<MaybeCheckInNote>
 	// A finished response of the main loop, which may hold the summary.
 	reply: (text: string) => Promise<void>
 	// What /pomodoro prints for `args`.
@@ -301,12 +305,12 @@ export function createInstance(
 			const now = await catchUp()
 			state = { ...state, lastInput: now }
 		},
-		async toolResult() {
+		async maybeCheckIn() {
 			await catchUp()
 			const next = noted(state)
 			state = next.state
 			const { checkIn } = next
-			if (checkIn === undefined) return {}
+			if (checkIn == null) return null
 			host.keep(checkIn.key)
 			return {
 				checkIn: checkIn.text,

@@ -137,8 +137,9 @@ export default async function (pi: ExtensionAPI) {
 	// waits in an idle session.
 	pi.on('tool_result', async (e, ctx) => {
 		if (e.parentToolCallId !== undefined) return
-		const { checkIn, notice } = (await instance?.toolResult()) ?? {}
-		if (checkIn === undefined || notice === undefined) return
+		const maybeNote = await instance?.maybeCheckIn()
+		if (maybeNote == null) return
+		const { checkIn, notice } = maybeNote
 		ctx.ui.notify(notice, 'info')
 		// Replacing the content drops the structured content unless it comes back too.
 		return {

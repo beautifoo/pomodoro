@@ -121,8 +121,9 @@ export const register: Register = (on, options) => {
 	on('tool.call', async ($, e, next) => {
 		const ran = await next(e)
 		if (e.agentId !== undefined || ran.deny !== undefined) return ran
-		const { checkIn, notice } = (await instance?.toolResult()) ?? {}
-		if (checkIn === undefined || notice === undefined) return ran
+		const maybeNote = await instance?.maybeCheckIn()
+		if (maybeNote == null) return ran
+		const { checkIn, notice } = maybeNote
 		void $.session
 			.append({
 				message: { type: 'system', content: [{ type: 'text', text: notice }] },
