@@ -45,11 +45,13 @@ export function settingsFrom(
 	return problems.length > 0 ? { problems } : (settings as Settings)
 }
 
-// One session's own: the person's last input (undefined: no idle time or prompt yet); since when the screen is locked,
-// from the first tick that saw it; the check-in now due, the last one sent, and whether the summary it asked for is still
-// to log.
+// One session's own: the person's last input (undefined: no idle time or prompt yet); whether the last tick saw the
+// person's input; since when the screen is locked, from the first tick that saw it; the check-in now due, the last one
+// sent, and whether the summary it asked for is still to log.
 interface State {
 	lastInput?: number
+	// When the input the last tick saw came, if it saw any.
+	inputAt?: number
 	lockedSince?: number
 	due?: { key: number; text: string }
 	sentKey?: number
@@ -365,23 +367,32 @@ export function tick(
 	language: Language,
 ): { state: State; effects: Effect[] } {
 	const text = messages[language]
-	// The lock, kept from the first tick that saw it. Any input counts, a stray key too, but not under the lock screen (a
-	// fumbled password), nor what software posted (a jiggler's nudge): the first tick that sees the screen unlocked, or a
-	// device named, reads the input of the return.
+	// The lock, kept from the first tick that saw it.
 	const lockedSince = isLocked ? (previous.lockedSince ?? now) : undefined
-	const state = {
-		...previous,
-		lockedSince,
-		...(idleMs !== undefined &&
-			!isLocked &&
-			!isPosted && {
-				lastInput: Math.max(previous.lastInput ?? 0, now - idleMs),
-			}),
-	}
 	// A gap is a break's length with no tick: the machine slept or no session was open. Like a break, it ends quiet. The
 	// last tick comes at most 10 seconds before the lid closes, so a shorter sleep is no gap.
 	// ponytail: no session open counts from the last tick; store when a session ends if that matters
 	const isGap = timer.seenAt == null || now - timer.seenAt >= SHORT_BREAK
+	// The person's input since about the last tick: not what software posted (a jiggler's nudge), nor under the lock
+	// screen (a fumbled password, the password itself). With a second to spare, so a nudge or a key is new at one tick
+	// only.
+	const inputAt =
+		idleMs !== undefined && idleMs < TICK - 1_000 && !isPosted && !isLocked
+			? now - idleMs
+			: undefined
+	// The input the previous tick saw, when this one sees some too, not across a gap: the first of two in a row.
+	const firstAt = inputAt !== undefined && !isGap ? previous.inputAt : undefined
+	const state = {
+		...previous,
+		lockedSince,
+		inputAt,
+		// Input counts once two ticks in a row saw it, so a stray key doesn't; on a first install, at once. After a lock,
+		// the second unlocked tick that sees input reads the return.
+		...(inputAt !== undefined &&
+			(firstAt !== undefined || timer.lastInput == null) && {
+				lastInput: Math.max(previous.lastInput ?? 0, inputAt),
+			}),
+	}
 	// Quiet lasts a set from when it began, 4 pomodoros and the 3 short breaks between, so one forgotten after a meeting
 	// ends by itself.
 	const { quietAt } = timer
@@ -428,8 +439,9 @@ export function tick(
 	let isCounted = Boolean(timer.counted)
 	const entries: TallyEntry[] = []
 	if (leftAt !== undefined) {
-		// Back at the person's latest presence, at most a tick after they came back.
-		const backAt = now - idle
+		// Back at the input the first of the two ticks saw, under a tick after they came back, so the wait for the second
+		// doesn't make the break longer. Else at the person's latest presence, such as a prompt.
+		const backAt = firstAt ?? now - idle
 		// Less than a break's length away is no break: a gap can begin after the person's last input. Then the stretch goes
 		// on, as if none was found.
 		if (backAt - leftAt >= SHORT_BREAK) {

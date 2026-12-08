@@ -87,7 +87,7 @@ type Pending = { at: number; every?: number; fn: () => void }
 
 // An agent in memory: a clock at T0, the store (open to the test, which ages it to stand for a stretch with no tick),
 // ioreg reporting `idle(now)` (null: no ioreg) and whether the screen is `locked(now)`, pmset saying whether software
-// `posted(now)` the last input, the agent's own alert, and what the host was asked to do.
+// `posted(now)` the last input (null: no pmset), the agent's own alert, and what the host was asked to do.
 function world({
 	idle = () => 0,
 	locked = () => false,
@@ -96,7 +96,7 @@ function world({
 }: {
 	idle?: (now: number) => number | null
 	locked?: (now: number) => boolean
-	posted?: (now: number) => boolean
+	posted?: (now: number) => boolean | null
 	seed?: Record<string, unknown>
 } = {}) {
 	let now = T0
@@ -120,8 +120,11 @@ function world({
 		},
 		run: async (argv) => {
 			runs.push(argv)
-			if (argv[0] === 'pmset')
-				return `   pid 389(WindowServer): [0x1] 00:00:01 UserIsActive named: "com.apple.iohideventsystem.queue.tickle${posted(now) ? '.nxevent service:IOHIDSystem pid:42 process:Jiggler' : ' serviceID:1 service:AppleHIDKeyboardEventDriverV2 eventType:3'}"\n`
+			if (argv[0] === 'pmset') {
+				const isPosted = posted(now)
+				if (isPosted === null) throw new Error('no pmset')
+				return `   pid 389(WindowServer): [0x1] 00:00:01 UserIsActive named: "com.apple.iohideventsystem.queue.tickle${isPosted ? '.nxevent service:IOHIDSystem pid:42 process:Jiggler' : ' serviceID:1 service:AppleHIDKeyboardEventDriverV2 eventType:3'}"\n`
+			}
 			if (argv[0] !== 'ioreg') return ''
 			const ms = idle(now)
 			if (ms === null) throw new Error('no ioreg')
@@ -637,6 +640,7 @@ test('two sessions add each pomodoro and each break to the tally once', async ()
 	await w.set(nine(55))
 	expect(w.store.tally).toEqual([
 		{ at: nine(25), kind: 'pomodoro' },
+		// Back at the first of the two ticks that saw input.
 		{
 			at: nine(29) + 10_000,
 			kind: 'break',
@@ -791,8 +795,21 @@ test('locking the screen for 3 minutes ends quiet, a gap too', async () => {
 	await closed.command('quiet')
 	await gap.set(T0 + 5 * MINUTE)
 	gap.sleep(5 * MINUTE)
-	await gap.advance(TICK)
+	// Back at the second tick after waking: the tick before the lid closed pairs with none after it.
+	await gap.advance(2 * TICK)
 	expect(gap.label()).toBe('🍅 1 of 4 · 0/25m')
+})
+
+// The lid closed right after typing, so the last tick before it saw input.
+test("a stray key on waking doesn't end the break", async () => {
+	const w = world({
+		idle: inputs([...steady(T0, T0 + 5 * MINUTE), T0 + 10 * MINUTE + 6_000]),
+	})
+	start(w)
+	await w.set(T0 + 5 * MINUTE)
+	w.sleep(5 * MINUTE)
+	await w.advance(MINUTE)
+	expect(w.label()).toBe('🍅 on a break')
 })
 
 // The last tick comes up to 10 seconds before the lid closes, so 2 minutes 30 seconds is no break wherever it falls,
@@ -851,40 +868,72 @@ test('then quiet ends by itself, and the alert comes at once', async () => {
 	])
 })
 
-// Any input is the person there, a stray key too.
-test('a single key ends a break', async () => {
+// Input counts once two ticks in a row saw it: a single key is seen by one.
+test("a stray key doesn't end a break", async () => {
 	const w = world({
 		idle: inputs([...steady(T0, T0 + 10 * MINUTE), T0 + 14 * MINUTE]),
 	})
 	start(w)
-	await w.set(T0 + 14 * MINUTE)
-	expect(w.label()).toBe('🍅 1 of 4 · 0/25m')
+	await w.set(T0 + 15 * MINUTE)
+	expect(w.label()).toBe('🍅 on a break')
 })
 
-// A keep-awake app's jiggler nudges the mouse once a minute through software, which pmset names as posted.
-test("a jiggler's nudge doesn't hold off a break", async () => {
+// The nudge is posted, and the key next to it is seen by one tick only.
+test("a stray key next to a jiggler's nudge doesn't end a break", async () => {
+	const nudge = T0 + 14 * MINUTE + 5_000
+	const w = world({
+		idle: inputs([
+			...steady(T0, T0 + 10 * MINUTE),
+			nudge,
+			T0 + 14 * MINUTE + 12_000,
+		]),
+		posted: (now) => now >= nudge && now < T0 + 14 * MINUTE + 12_000,
+	})
+	start(w)
+	await w.set(T0 + 15 * MINUTE)
+	expect(w.label()).toBe('🍅 on a break')
+})
+
+// When pmset can't run, two ticks in a row decide alone: steady use still counts.
+test('without pmset, steady use holds off a break', async () => {
+	const w = world({
+		idle: inputs(steady(T0, T0 + 10 * MINUTE)),
+		posted: () => null,
+	})
+	start(w)
+	await w.set(T0 + 10 * MINUTE)
+	expect(w.label()).toBe('🍅 1 of 4 · 10/25m')
+})
+
+// Without pmset nothing is named as posted, and two ticks in a row still never see a nudge once a minute.
+test("without pmset, a jiggler's nudge doesn't hold off a break", async () => {
 	const nudges = Array.from(
 		{ length: 5 },
 		(_, i) => T0 + (10 + i) * MINUTE + 12_000,
 	)
 	const w = world({
 		idle: inputs([...steady(T0, T0 + 10 * MINUTE), ...nudges]),
-		posted: (now) => now >= T0 + 10 * MINUTE + 12_000,
+		posted: () => null,
 	})
 	start(w)
 	await w.set(T0 + 14 * MINUTE)
 	expect(w.label()).toBe('🍅 on a break')
 })
 
-test('scrolling now and then while reading holds off a break', async () => {
-	// A scroll every 20 seconds for 10 minutes.
+// A keep-awake app's jiggler nudges the mouse through software, which pmset names as posted: even one nudging every 5
+// seconds, which two ticks in a row would see, never counts.
+test("a jiggler's nudge doesn't hold off a break", async () => {
+	const nudges = Array.from(
+		{ length: 48 },
+		(_, i) => T0 + 10 * MINUTE + 5_000 + i * 5_000,
+	)
 	const w = world({
-		idle: inputs(Array.from({ length: 31 }, (_, i) => T0 + i * 20_000)),
+		idle: inputs([...steady(T0, T0 + 10 * MINUTE), ...nudges]),
+		posted: (now) => now >= T0 + 10 * MINUTE + 5_000,
 	})
 	start(w)
-	await w.set(T0 + 10 * MINUTE)
-	expect(w.shows.map((show) => show.label)).not.toContain('🍅 on a break')
-	expect(w.label()).toBe('🍅 1 of 4 · 10/25m')
+	await w.set(T0 + 14 * MINUTE)
+	expect(w.label()).toBe('🍅 on a break')
 })
 
 test('3 minutes away is a break, 2 minutes 59 is not', async () => {
@@ -909,6 +958,21 @@ test('2 minutes 40 seconds away is no break', async () => {
 	start(w)
 	await w.set(T0 + 30 * MINUTE)
 	expect(w.label()).toBe('🍅 1 of 4 · 25/25m')
+	expect((w.store.tally as TallyEntry[]).map((entry) => entry.kind)).toEqual([
+		'pomodoro',
+	])
+})
+
+// The return counts from the input the first of the two ticks saw, not the second, so it doesn't make the break longer.
+test('2 minutes 51 seconds away, back between two ticks, is no break', async () => {
+	const w = world({
+		idle: inputs([
+			...steady(T0, T0 + 10 * MINUTE),
+			...steady(T0 + 12 * MINUTE + 51_000, T0 + 30 * MINUTE + 1_000),
+		]),
+	})
+	start(w)
+	await w.set(T0 + 30 * MINUTE)
 	expect((w.store.tally as TallyEntry[]).map((entry) => entry.kind)).toEqual([
 		'pomodoro',
 	])
@@ -990,8 +1054,8 @@ test('a short lock is nothing, a lock of 3 minutes is a break', async () => {
 	expect(w.label()).toBe('🍅 on a break')
 })
 
-// The password typed to unlock is the person back.
-test('unlocking the screen ends the break', async () => {
+// Input under the lock screen isn't seen; the input after the unlock ends the break.
+test("typing the password after a lock doesn't end the break", async () => {
 	const w = world({
 		idle: inputs([
 			...steady(T0, T0 + 10 * MINUTE),
@@ -1000,8 +1064,8 @@ test('unlocking the screen ends the break', async () => {
 		locked: (now) => now >= T0 + 10 * MINUTE && now < T0 + 14 * MINUTE + 55_000,
 	})
 	start(w)
-	await w.set(T0 + 15 * MINUTE)
-	expect(w.label()).toBe('🍅 1 of 4 · 0/25m')
+	await w.set(T0 + 16 * MINUTE)
+	expect(w.label()).toBe('🍅 on a break')
 })
 
 // Keys still reach ioreg under the lock screen: a fumbled password, a jiggler.
@@ -1045,8 +1109,40 @@ test('a break keeps its start through a reload', async () => {
 	expect((w.store.timer as Timer).breakStart).toBe(T0 - 20 * MINUTE)
 })
 
-// The tick that first sees the screen unlocked reads the input that followed the lock.
-test('a lock of under 3 minutes is no break when the person is back right after it', async () => {
+// Unlike a first install, the shared timer already holds the person's input: a key just before the reload is one tick's.
+test("a stray key just before a reload doesn't end the break", async () => {
+	const w = world({
+		idle: inputs([T0 - 20 * MINUTE, T0 - 1_000]),
+		seed: {
+			timer: {
+				seenAt: T0 - 30_000,
+				lastInput: T0 - 20 * MINUTE,
+				breakStart: T0 - 20 * MINUTE,
+			},
+		},
+	})
+	start(w)
+	await w.settle()
+	expect(w.label()).toBe('🍅 on a break')
+})
+
+// A tick under the lock sees the password but doesn't count it, so it can't pair with the first unlocked tick.
+test("the password typed across a tick doesn't end the break", async () => {
+	const w = world({
+		idle: inputs([
+			...steady(T0, T0 + 10 * MINUTE),
+			...[48, 50, 52, 54].map((s) => T0 + 14 * MINUTE + s * 1_000),
+		]),
+		locked: (now) => now >= T0 + 10 * MINUTE && now < T0 + 14 * MINUTE + 55_000,
+	})
+	start(w)
+	await w.set(T0 + 15 * MINUTE + 5_000)
+	expect(w.label()).toBe('🍅 on a break')
+})
+
+// The second unlocked tick that sees input reads the return, from the input the first saw, so a lock of up to about 2 minutes 50
+// seconds is no break.
+test('a short lock is no break when the person is back right after it', async () => {
 	for (const [from, to] of [
 		[10 * MINUTE + 5_000, 12 * MINUTE + 5_000],
 		[10 * MINUTE + 30_000, 13 * MINUTE + 5_000],
@@ -1219,7 +1315,8 @@ test('no session open for 15 minutes or more is a long break', async () => {
 			},
 		})
 		start(w)
-		await w.settle()
+		// Back at the second tick that sees input.
+		await w.advance(TICK)
 		expect(w.label()).toBe(label)
 	}
 })

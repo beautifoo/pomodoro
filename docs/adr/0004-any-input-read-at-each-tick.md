@@ -1,6 +1,6 @@
 # Any input, read at each tick
 
-_Its cost, a jiggler holding off every break, is removed by [ADR 0005](0005-input-software-posted-is-no-presence.md)._
+_[ADR 0005](0005-input-software-posted-is-no-presence.md) removes its cost, a jiggler holding off every break, and no longer counts a single stray key._
 
 _This reverses the part of [ADR 0002](0002-the-papers-rhythm-without-timing-settings.md) on looks at `ioreg` every 10 seconds._
 
