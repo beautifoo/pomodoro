@@ -96,7 +96,7 @@ const yesterdayStart = (at: number) => {
 	return date.setDate(date.getDate() - 1)
 }
 
-const initial: State = { awaitingSummary: false }
+const initial = { awaitingSummary: false } as const satisfies State
 
 // The command that prints macOS's input idle time (about 22 ms), and that time in its output (undefined: none, as off
 // macOS).
