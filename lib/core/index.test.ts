@@ -792,7 +792,7 @@ test('/pomodoro with anything else gives the usage', async () => {
 	const pomodoro = start(w)
 	for (const args of ['yesterday', 'quiet now'])
 		expect(await pomodoro.command(args)).toBe('Usage: /pomodoro [today|quiet]')
-	expect((w.store.timer as Timer | undefined)?.quiet).toBeFalsy()
+	expect((w.store.timer as Timer | undefined)?.quietAt).toBeUndefined()
 })
 
 const QUIET_ON =
@@ -918,7 +918,7 @@ test('a lid closed for 2 minutes 30 seconds is no break, and quiet stays on', as
 			expect(w.label()).toBe(`🍅 ${quiet ? 'quiet · ' : ''}1 of 4 · 19/25m`)
 			// No break in the tally, and no pomodoro up yet.
 			expect(w.store.tally).toBeUndefined()
-			expect((w.store.timer as Timer).quiet).toBe(quiet)
+			expect((w.store.timer as Timer).quietAt != null).toBe(quiet)
 		}
 })
 
@@ -941,29 +941,6 @@ test('then quiet ends by itself, and the alert comes at once', async () => {
 	expect(w.notified).toEqual([
 		'🍅 129 minutes without a break. Stand up and look away from the screen for 3 to 5 minutes.',
 	])
-})
-
-// 0.8.0 kept no start: such quiet counts from the stretch's.
-test('quiet stored by 0.8.0 lasts until 109 minutes into the stretch', async () => {
-	const w = world({
-		seed: {
-			timer: { blockStart: T0 - 108 * MINUTE, seenAt: T0, quiet: true },
-		},
-	})
-	start(w)
-	await w.settle()
-	expect(w.label()).toBe('🍅 quiet · 1 of 4 · 25/25m')
-})
-
-test('quiet stored by 0.8.0 ends 109 minutes into the stretch', async () => {
-	const w = world({
-		seed: {
-			timer: { blockStart: T0 - 109 * MINUTE, seenAt: T0, quiet: true },
-		},
-	})
-	start(w)
-	await w.settle()
-	expect(w.label()).toBe('🍅 1 of 4 · 25/25m')
 })
 
 // A keep-awake app's jiggler nudges the mouse each minute: seen by one look, it never counts.

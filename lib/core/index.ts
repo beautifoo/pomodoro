@@ -300,7 +300,7 @@ export function createInstance(
 		await host.save('timer', timer)
 		// Only where the clock runs, which is where the count shows.
 		if (cancelClock !== undefined && !isStopped) await runTick().catch(() => {})
-		return timer.quiet
+		return timer.quietAt != null
 			? messages[language].quietOn
 			: messages[language].quietOff
 	}
@@ -463,12 +463,12 @@ export function tick(
 		timer.seenAt === undefined ||
 		now - Math.max(timer.seenAt, awakeAt) >= SHORT_BREAK
 	// Quiet lasts a set from when it began, 4 pomodoros and the 3 short breaks between, so one forgotten after a meeting
-	// ends by itself; 0.8.0 kept no start, so its quiet counts from the stretch's.
-	const quietUntil =
-		(timer.quietAt ?? timer.blockStart ?? now) +
-		SET * POMODORO +
-		(SET - 1) * SHORT_BREAK
-	const isQuiet = timer.quiet === true && !isGap && now < quietUntil
+	// ends by itself.
+	const { quietAt } = timer
+	const isQuiet =
+		quietAt != null &&
+		!isGap &&
+		now < quietAt + SET * POMODORO + (SET - 1) * SHORT_BREAK
 	// The person's last input that counts, from the looks at ioreg and the prompts they send; without the looks, the
 	// prompts alone. The latest any session has seen, so an idle session can't end the pomodoro another one is working
 	// in. The agent's own work isn't the person there: a break may be under way while it runs. While quiet the person is

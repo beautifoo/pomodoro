@@ -13,7 +13,6 @@ const fields = {
 	alertedAt: fc.nat(),
 	lastInput: fc.nat(),
 	breakStart: fc.nat(),
-	quiet: fc.boolean(),
 	quietAt: fc.nat(),
 	repo: fc.option(fc.string(), { nil: null }),
 	repoAt: fc.nat(),
@@ -41,7 +40,6 @@ const FIELDS = [
 	'counted',
 	'done',
 	'lastInput',
-	'quiet',
 	'quietAt',
 	'repo',
 	'repoAt',
@@ -50,13 +48,13 @@ const FIELDS = [
 
 test('a break ends quiet', () => {
 	const timer = onBreak(
-		{ blockStart: T0, seenAt: T0 + 20 * MINUTE, quiet: true },
+		{ blockStart: T0, seenAt: T0 + 20 * MINUTE, quietAt: T0 },
 		{
 			now: T0 + 24 * MINUTE,
 			lastInput: T0 + 21 * MINUTE,
 		},
 	)
-	expect(timer.quiet).toBeUndefined()
+	expect(timer.quietAt).toBeUndefined()
 })
 
 test("a first break, with nothing stored, begins at the person's last input and credits no repository", () => {
@@ -67,7 +65,6 @@ test("a first break, with nothing stored, begins at the person's last input and 
 		alertedAt: undefined,
 		lastInput: T0,
 		breakStart: T0,
-		quiet: undefined,
 		quietAt: undefined,
 		repo: null,
 		repoAt: undefined,
@@ -78,7 +75,7 @@ test("a first break, with nothing stored, begins at the person's last input and 
 test('whatever the timer, a break ends quiet', () => {
 	fc.assert(
 		fc.property(stored, seen, (timer, tick) => {
-			expect(onBreak(timer, tick).quiet).toBeUndefined()
+			expect(onBreak(timer, tick).quietAt).toBeUndefined()
 		}),
 	)
 })
@@ -238,28 +235,31 @@ test('crediting twice is the same as once', () => {
 })
 
 test('turning quiet off forgets the last alert and when it began', () => {
-	expect(
-		quietToggled({ quiet: true, quietAt: T0, alertedAt: T0 }, T0 + MINUTE),
-	).toEqual({ quiet: false, quietAt: undefined, alertedAt: undefined })
+	expect(quietToggled({ quietAt: T0, alertedAt: T0 }, T0 + MINUTE)).toEqual({
+		quietAt: undefined,
+		alertedAt: undefined,
+	})
 })
 
 test('turning quiet on keeps the last alert and notes when', () => {
 	expect(quietToggled({ alertedAt: T0 }, T0 + MINUTE)).toEqual({
-		quiet: true,
 		quietAt: T0 + MINUTE,
 		alertedAt: T0,
 	})
 })
 
 // A timer stored while quiet, and one stored while not, with any other fields.
-const quiet = stored.map((timer) => ({ ...timer, quiet: true }))
-const notQuiet = stored.filter((timer) => timer.quiet !== true)
+const quiet = stored.map((timer) => ({
+	...timer,
+	quietAt: timer.quietAt ?? T0,
+}))
+const notQuiet = stored.map((timer) => ({ ...timer, quietAt: undefined }))
 
 test('toggling quiet twice gives back the same quiet', () => {
 	fc.assert(
 		fc.property(stored, fc.nat(), (timer, now) => {
-			expect(quietToggled(quietToggled(timer, now), now).quiet).toBe(
-				timer.quiet === true,
+			expect(quietToggled(quietToggled(timer, now), now).quietAt != null).toBe(
+				timer.quietAt != null,
 			)
 		}),
 	)
@@ -289,14 +289,6 @@ test('whatever the timer, turning quiet on keeps the last alert', () => {
 	)
 })
 
-test('whatever the timer, turning quiet on sets it', () => {
-	fc.assert(
-		fc.property(notQuiet, fc.nat(), (timer, now) => {
-			expect(quietToggled(timer, now).quiet).toBe(true)
-		}),
-	)
-})
-
 test('whatever the timer, turning quiet on notes when', () => {
 	fc.assert(
 		fc.property(notQuiet, fc.nat(), (timer, now) => {
@@ -305,14 +297,10 @@ test('whatever the timer, turning quiet on notes when', () => {
 	)
 })
 
-test('toggling quiet keeps everything but quiet, when it began and the last alert', () => {
+test('toggling quiet keeps everything but when it began and the last alert', () => {
 	fc.assert(
 		fc.property(stored, fc.nat(), (timer, now) => {
-			const left = {
-				quiet: undefined,
-				quietAt: undefined,
-				alertedAt: undefined,
-			}
+			const left = { quietAt: undefined, alertedAt: undefined }
 			expect({ ...quietToggled(timer, now), ...left }).toEqual({
 				...timer,
 				...left,
