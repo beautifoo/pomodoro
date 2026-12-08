@@ -206,7 +206,7 @@ const steady = (from: number, to: number) =>
 	Array.from({ length: (to - from) / 2_000 + 1 }, (_, i) => from + i * 2_000)
 
 // The chimes the alerts ran.
-const sounds = (w: World) => w.runs.filter((argv) => argv[0] === 'afplay')
+const sounds = (w: World) => w.runs.filter(([command]) => command === 'afplay')
 
 const texts = (checkIns: unknown) => (checkIns as CheckIn[]).map((c) => c.text)
 
@@ -342,7 +342,10 @@ test("over SSH ioreg never runs: the person's prompts stand in, and 3 minutes wi
 	expect(
 		w.shows
 			.map(({ label }) => label)
-			.filter((label, i, all) => i === 0 || label !== all.at(i - 1)),
+			.filter((label, i, all) => {
+				const [previous] = all.slice(i - 1, i)
+				return label !== previous
+			}),
 	).toEqual([
 		'🍅 on a break',
 		'🍅 1 of 4 · 0/25m',
