@@ -72,10 +72,10 @@ _Avoid_: reminder, rabbit-hole check
 The paragraph starting "Pomodoro:" that the agent may write after a check-in; the first one is logged.
 
 **Log**:
-The summaries of the last 14 days, with their time; `/pomodoro today` lists today's.
+The summaries of today and yesterday, with their time; `/pomodoro today` lists today's.
 
 **Tally**:
-The person's pomodoros and breaks of the last 14 days, from every repository; `/pomodoro today` counts today's, with the late breaks and the longest stretch.
+The person's pomodoros and breaks of today and yesterday, from every repository; `/pomodoro today` counts today's, with the late breaks and the longest stretch.
 
 ## Relationships
 

@@ -480,18 +480,18 @@ test('a long summary is cut to 4,000 characters', async () => {
 	expect(texts(w.store.checkIns)).toEqual([`Pomodoro: ${'x'.repeat(3_990)}`])
 })
 
-test("check-ins older than 14 days are dropped, and /pomodoro today lists only today's", async () => {
+test("check-ins 2 days old are dropped, and /pomodoro today lists only today's", async () => {
 	const w = world({
 		seed: {
 			checkIns: [
-				{ at: T0 - 14 * DAY, text: 'Old.' },
 				{ at: T0 - 2 * DAY, text: 'Two days ago.' },
+				{ at: T0 - DAY, text: 'Yesterday.' },
 			],
 		},
 	})
 	const pomodoro = await checkedIn(w)
 	await pomodoro.reply('Pomodoro: today.')
-	expect(texts(w.store.checkIns)).toEqual(['Two days ago.', 'Pomodoro: today.'])
+	expect(texts(w.store.checkIns)).toEqual(['Yesterday.', 'Pomodoro: today.'])
 	expect(await pomodoro.command('today')).toMatch(
 		/^Today: 🍅 1 pomodoro \(yesterday 0\), 0 long breaks, 0 late breaks, longest 26m\n\d\d:\d\d {2}Pomodoro: today\.$/,
 	)
@@ -675,12 +675,12 @@ test('two sessions add each pomodoro and each break to the tally once', async ()
 		)
 })
 
-test("yesterday's count, and the tally keeps 14 days", async () => {
+// Yesterday from its first minute, and nothing from the day before.
+test("yesterday's count, and the tally keeps today and yesterday", async () => {
 	const pomodoroAt = (at: number): TallyEntry => ({ at, kind: 'pomodoro' })
 	const w = worldAt(NINE, {
 		seed: {
 			tally: [
-				pomodoroAt(NINE - 14 * DAY),
 				pomodoroAt(NINE - 2 * DAY),
 				pomodoroAt(NINE - DAY),
 				pomodoroAt(NINE - DAY + 25 * MINUTE),
@@ -693,11 +693,32 @@ test("yesterday's count, and the tally keeps 14 days", async () => {
 		'Today: 🍅 1 pomodoro (yesterday 2), 0 long breaks, 0 late breaks, longest 26m',
 	)
 	expect((w.store.tally as TallyEntry[]).map((entry) => entry.at)).toEqual([
-		NINE - 2 * DAY,
 		NINE - DAY,
 		NINE - DAY + 25 * MINUTE,
 		nine(25),
 	])
+})
+
+// Zurich's 25 October 2026 has 25 hours, so its first minute is more than 2 days before the next day's last.
+test('the tally keeps yesterday from its first minute after a 25-hour day', async () => {
+	const tz = process.env.TZ
+	process.env.TZ = 'Europe/Zurich'
+	try {
+		const first = new Date(2026, 9, 25, 0, 30).getTime()
+		const late = new Date(2026, 9, 26, 23, 10).getTime()
+		const w = worldAt(late, {
+			seed: { tally: [{ at: first, kind: 'pomodoro' }] },
+		})
+		start(w)
+		await w.set(late + 26 * MINUTE)
+		expect((w.store.tally as TallyEntry[]).map((entry) => entry.at)).toEqual([
+			first,
+			late + 25 * MINUTE,
+		])
+	} finally {
+		if (tz == null) delete process.env.TZ
+		else process.env.TZ = tz
+	}
 })
 
 test('/pomodoro with anything else gives the usage', async () => {

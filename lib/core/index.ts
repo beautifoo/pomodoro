@@ -76,7 +76,6 @@ type Effect =
 	| { type: 'tally'; entries: TallyEntry[] }
 
 export const MINUTE = 60_000
-const DAY = 24 * 60 * MINUTE
 // A pomodoro; the time away that makes a break, and a long one; the pomodoros of a set; how often the alert repeats; the
 // time away after which it's skipped.
 const POMODORO = 25 * MINUTE
@@ -87,6 +86,13 @@ const REPEAT = 5 * MINUTE
 const AWAY = 2 * MINUTE
 // How often the instance ticks: often enough that a break of just over 3 minutes doesn't fall between two ticks.
 const TICK = 10_000
+// The first minute of the day before `at`'s, local time: the log and the tally keep entries from it, for yesterday's
+// count. Not a fixed 2 days, which miss an hour of yesterday after a 25-hour day.
+const yesterdayStart = (at: number) => {
+	const date = new Date(at)
+	date.setHours(0, 0, 0, 0)
+	return date.setDate(date.getDate() - 1)
+}
 
 const initial: State = { awaitingSummary: false }
 
@@ -232,11 +238,11 @@ export function createInstance(
 		}
 	}
 
-	// The tally with `entries` added, less the entries 14 days old.
+	// The tally with `entries` added, less the entries from before yesterday.
 	async function tally(now: number, entries: TallyEntry[]) {
 		const stored = (await host.load('tally')) ?? []
 		await host.save('tally', [
-			...stored.filter((entry) => now - entry.at < 14 * DAY),
+			...stored.filter((entry) => entry.at >= yesterdayStart(now)),
 			...entries,
 		])
 	}
@@ -518,9 +524,9 @@ const summary = (reply: string) =>
 		.replaceAll('**', '')
 		.trim()
 
-// The log with `entry` added, its text cut to 4,000 characters, less the entries 14 days old.
+// The log with `entry` added, its text cut to 4,000 characters, less the entries from before yesterday.
 const logged = (log: CheckIn[], entry: CheckIn): CheckIn[] => [
-	...log.filter((c) => entry.at - c.at < 14 * DAY),
+	...log.filter((c) => c.at >= yesterdayStart(entry.at)),
 	{ ...entry, text: entry.text.slice(0, 4_000) },
 ]
 
