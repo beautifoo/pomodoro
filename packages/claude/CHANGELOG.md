@@ -4,17 +4,16 @@
 
 ### Minor Changes
 
-- 866d958: A tick reads the idle time at intervals of 10 seconds. Thus, the timer always finds a break that is only some seconds longer than 3 minutes.
 - a24ae2f: The check-in log and the tally keep the entries of today and yesterday, not of 14 days. `/pomodoro today` reads only these entries.
 - 57d767b: There is no toast when you are back from a break, because the count in the footer starts the next pomodoro.
 - 3c6618b: This version removes the note that Claude got 5 minutes before the end of a pomodoro. The check-in at the end of the pomodoro stays.
 - 7006975: The English text is easier to read: it uses Simplified Technical English.
 - 4aaae0f: `/pomodoro today` counts your pomodoros and shows your check-ins from all repositories, not only from the repository that you are in.
-- e8e6de1: On macOS, input counts when two ticks in a row, 10 seconds apart, see it. A mouse jiggler in a keep-awake app moves the mouse one time each minute. With this version, this jiggler does not prevent a break, and one accidental key does not stop a break. The timer sees your input 10 to 20 seconds after you are back, but the break keeps its correct length. If you read and scroll only at intervals of 20 seconds or more, this counts as a break after 3 minutes.
+- e8e6de1: On macOS, one tick each 10 seconds reads the idle time, and input counts when two ticks in a row see it. Before this version, input counted when 3 looks in one minute saw it. A mouse jiggler that moves the mouse one time each minute does not prevent a break, as before. But when a jiggler runs, one key press in the tick next to a nudge can stop a break. The timer sees your input 10 to 20 seconds after you are back, but the break keeps its correct length. If you read and scroll only at intervals of 20 seconds or more, this counts as a break after 3 minutes.
 
 ### Patch Changes
 
-- 0b91fc8: When you update, quiet stops if you set it on with 0.8.0 and it is on at that time.
+- 0b91fc8: When you update, quiet stops if you set it on with 0.8.0 or an earlier version and it is on at that time.
 - aa7e37e: The plugin logs the summary after a check-in, also when Claude gives it in a subsequent turn.
 
 ## 0.9.0
