@@ -14,7 +14,7 @@ const fields = {
 	lastInput: fc.nat(),
 	breakStart: fc.nat(),
 	quietAt: fc.nat(),
-	counted: fc.nat({ max: 8 }),
+	counted: fc.boolean(),
 } as const satisfies { [K in keyof Required<Timer>]: fc.Arbitrary<Timer[K]> }
 // A timer as any version may have stored it, with some of its fields or none; and one with all of them.
 const stored = fc.record(fields, { requiredKeys: [] })
@@ -28,7 +28,7 @@ const found = fc.record({
 	done: fc.nat({ max: 8 }),
 	alertedAt: fc.nat(),
 	quiet: fc.boolean(),
-	counted: fc.nat({ max: 8 }),
+	counted: fc.boolean(),
 })
 // The timer's fields, in order.
 const FIELDS = [
@@ -62,7 +62,7 @@ test("a first break, with nothing stored, begins at the person's last input", ()
 		lastInput: T0,
 		breakStart: T0,
 		quietAt: undefined,
-		counted: 0,
+		counted: false,
 	})
 })
 
@@ -115,7 +115,7 @@ test('coming back from a break clears it', () => {
 			done: 0,
 			alertedAt: 0,
 			quiet: false,
-			counted: 0,
+			counted: false,
 		},
 	)
 	expect(timer.breakStart).toBeUndefined()

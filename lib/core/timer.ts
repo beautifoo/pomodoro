@@ -4,8 +4,8 @@
 // Shared by every open session through the agent's store: one pomodoro per person, not per session. `blockStart` is when
 // the stretch of work since the last break began, `done` the pomodoros of the set before it, `lastInput` the person's
 // own (while quiet, the person is there until a tick sees the screen locked),
-// `breakStart` when the break under way began, `quietAt` when /pomodoro quiet was turned on, while it's on; `counted` the
-// pomodoros of this stretch already in the tally.
+// `breakStart` when the break under way began, `quietAt` when /pomodoro quiet was turned on, while it's on; `counted`
+// whether the pomodoro of this stretch is already in the tally.
 export interface Timer {
 	blockStart?: number
 	done?: number
@@ -14,7 +14,7 @@ export interface Timer {
 	lastInput?: number
 	breakStart?: number
 	quietAt?: number
-	counted?: number
+	counted?: boolean
 }
 
 // Every field of `T`, each named even when it's undefined.
@@ -39,17 +39,17 @@ export const onBreak = (
 	lastInput,
 	breakStart: timer.breakStart ?? lastInput,
 	quietAt: undefined,
-	counted: timer.counted ?? 0,
+	counted: timer.counted ?? false,
 })
 
 // What a tick off a break found: the stretch since the last break, the set before it, the last alert, whether it's
-// quiet, and the pomodoros of the stretch in the tally.
+// quiet, and whether the pomodoro of the stretch is in the tally.
 interface Working extends Seen {
 	blockStart: number
 	done: number
 	alertedAt: number
 	quiet: boolean
-	counted: number
+	counted: boolean
 }
 
 // A tick off a break: the break under way, if any, is over, whether the person came back from it or it was none.

@@ -386,7 +386,6 @@ export function tick(
 		now - Math.min(lastInput, lockedSince ?? Number.POSITIVE_INFINITY)
 
 	// The break began at the person's last input.
-	let inTally = timer.counted ?? 0
 	if (idle >= SHORT_BREAK)
 		return {
 			state: { ...state, due: undefined },
@@ -408,6 +407,8 @@ export function tick(
 		timer.breakStart ?? (isGap ? (timer.lastInput ?? timer.seenAt) : undefined)
 	let blockStart = timer.blockStart ?? now
 	let done = timer.done ?? 0
+	// Whether the stretch's pomodoro is in the tally (0.7.0 kept a count).
+	let isCounted = Boolean(timer.counted)
 	const entries: TallyEntry[] = []
 	if (leftAt !== undefined) {
 		// Back at the person's latest presence, at most a tick after they came back.
@@ -419,23 +420,25 @@ export function tick(
 			// began before any input of the person (at 0: no idle time or prompt yet) began long ago.
 			const away = backAt - leftAt
 			const runMs = Math.max(0, leftAt - blockStart)
-			const upBefore = runMs >= POMODORO ? 1 : 0
-			done = away >= LONG_BREAK ? 0 : done + upBefore
+			const isUpBefore = runMs >= POMODORO
+			done = away >= LONG_BREAK ? 0 : done + (isUpBefore ? 1 : 0)
 			// Into the tally: the pomodoro if no tick saw it up (the lid closed right after it), and the break, unless it
-			// began before any input, which has no length to tell. None of the new stretch's is in yet.
-			entries.push(...pomodoros(blockStart, inTally, upBefore))
+			// began before any input, which has no length to tell. The new stretch's isn't in yet.
+			if (isUpBefore && !isCounted)
+				entries.push({ at: blockStart + POMODORO, kind: 'pomodoro' })
 			if (leftAt !== 0)
 				entries.push({ at: backAt, kind: 'break', ms: away, runMs })
 			blockStart = backAt
-			inTally = 0
+			isCounted = false
 		}
 	}
 	const worked = now - blockStart
 	const minutes = Math.floor(worked / MINUTE)
 	// A pomodoro goes into the tally once the person's own input is 25 minutes in, by the first session to tick then: one
 	// up after they left is cut short by the break, as the set counts it.
-	const up = lastInput - blockStart >= POMODORO ? 1 : 0
-	entries.push(...pomodoros(blockStart, inTally, up))
+	const isUp = lastInput - blockStart >= POMODORO
+	if (isUp && !isCounted)
+		entries.push({ at: blockStart + POMODORO, kind: 'pomodoro' })
 	// Once a pomodoro is up, a break is due, except while quiet: then the count goes on, but nothing asks for one, the
 	// alert, the warning or the notes to the agent.
 	const isDue = worked >= POMODORO && !isQuiet
@@ -461,7 +464,7 @@ export function tick(
 				done,
 				alertedAt: shouldAlert ? now : alertedAt,
 				quiet: isQuiet,
-				counted: Math.max(inTally, up),
+				counted: isCounted || isUp,
 			}),
 		},
 		{
@@ -486,14 +489,6 @@ export function tick(
 		: undefined
 	return { state: { ...state, due }, effects }
 }
-
-// The tally's entries for the pomodoros of the stretch from `run`, after the first `from` up to the `to`th, each at the
-// moment its 25 minutes were up.
-const pomodoros = (run: number, from: number, to: number): TallyEntry[] =>
-	Array.from({ length: Math.max(0, to - from) }, (_, i) => ({
-		at: run + (from + i + 1) * POMODORO,
-		kind: 'pomodoro',
-	}))
 
 // The check-in rides a tool result of the main loop, once per pomodoro. It counts as sent from here, so two tool results
 // at once can't both carry it. A check-in's key only grows, and one kept by 0.7.0, which gave one every 25 minutes, can
