@@ -187,11 +187,21 @@ export function createInstance(
 	// What ends the clock.
 	let cancelClock: (() => void) | undefined
 	let isStopped = false
-	// When the last tick began. A sleeping Mac stops the clock, so the first activity after it wakes can come before the
-	// first tick: then the tick comes first.
+	const isRunning = () => cancelClock !== undefined && !isStopped
+	// When the last tick began. A sleeping Mac stops the clock, so the first event after it wakes can come before the
+	// first tick: then the tick comes first, so it finds the break from the input before the sleep, and a check-in due
+	// before it isn't sent. The time now.
 	let lastTickAt = 0
-	const isTickBehind = (now: number) =>
-		cancelClock !== undefined && !isStopped && now - lastTickAt >= SHORT_BREAK
+	const catchUp = async () => {
+		const now = await host.now()
+		if (isRunning() && now - lastTickAt >= SHORT_BREAK)
+			try {
+				await runTick()
+			} catch {
+				// The next tick tries again.
+			}
+		return now
+	}
 
 	// The agent's alert, then the chime.
 	async function alert(text: string, hasSound: boolean, mark: string) {
@@ -251,14 +261,11 @@ export function createInstance(
 	// now, even within 5 minutes of the last alert. After a sleep the tick comes first, so the gap doesn't end quiet just
 	// turned on.
 	async function toggleQuiet() {
-		if (isTickBehind(await host.now())) await runTick().catch(() => {})
-		const timer = quietToggled(
-			(await host.load('timer')) ?? {},
-			await host.now(),
-		)
+		const now = await catchUp()
+		const timer = quietToggled((await host.load('timer')) ?? {}, now)
 		await host.save('timer', timer)
 		// Only where the clock runs, which is where the count shows.
-		if (cancelClock !== undefined && !isStopped) await runTick().catch(() => {})
+		if (isRunning()) await runTick().catch(() => {})
 		return timer.quietAt != null
 			? messages[language].quietOn
 			: messages[language].quietOff
@@ -284,14 +291,11 @@ export function createInstance(
 		},
 		tick: runTick,
 		async prompt() {
-			const now = await host.now()
-			// After a sleep the tick comes first, so it finds the break from the input before the sleep.
-			if (isTickBehind(now)) await runTick().catch(() => {})
+			const now = await catchUp()
 			state = { ...state, lastInput: now }
 		},
 		async toolResult(isMain) {
-			// After a sleep the tick comes first, so a check-in due before it isn't sent.
-			if (isTickBehind(await host.now())) await runTick().catch(() => {})
+			await catchUp()
 			const next = noted(state, isMain)
 			state = next.state
 			const { checkIn } = next
