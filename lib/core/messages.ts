@@ -1,6 +1,16 @@
 // What the person reads, by language. The notes to the agent stay in English, in index.ts.
 
-export type Language = 'en' | 'it' | 'de' | 'fr' | 'es' | 'pt' | 'ru' | 'zh'
+export const LANGUAGES = [
+	'en',
+	'it',
+	'de',
+	'fr',
+	'es',
+	'pt',
+	'ru',
+	'zh',
+] as const
+export type Language = (typeof LANGUAGES)[number]
 
 export type Messages = {
 	// The /pomodoro command's description, and its usage line.
@@ -413,9 +423,7 @@ const NAMES: Record<Language, string[]> = {
 function named(name: string): Language | undefined {
 	const words = name.toLowerCase().split(/[^\p{L}]+/u)
 	for (const word of words) {
-		const found = (Object.keys(NAMES) as Language[]).find((language) =>
-			NAMES[language].includes(word),
-		)
+		const found = LANGUAGES.find((language) => NAMES[language].includes(word))
 		if (found !== undefined) return found
 	}
 }

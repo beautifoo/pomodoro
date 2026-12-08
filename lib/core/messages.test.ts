@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import fc from 'fast-check'
-import { type Language, languageOf, messages } from './messages'
+import { LANGUAGES, type Language, languageOf, messages } from './messages'
 
 // A Mac whose preferred languages, as `defaults` prints them, are `output`; any other command prints nothing.
 const mac =
@@ -76,9 +76,7 @@ test('any setting and any Mac read as one of the 8 languages', async () => {
 					if (output === undefined) throw new Error('ENOENT')
 					return mac(output)(argv)
 				}
-				expect(['en', 'it', 'de', 'fr', 'es', 'pt', 'ru', 'zh']).toContain(
-					await languageOf(setting, run),
-				)
+				expect(LANGUAGES).toContain(await languageOf(setting, run))
 			},
 		),
 	)
@@ -125,7 +123,7 @@ const said = (language: Language) => {
 
 test('every language says everything in its own words', () => {
 	const english = said('en')
-	for (const language of Object.keys(messages) as Language[]) {
+	for (const language of LANGUAGES) {
 		const own = said(language)
 		expect(own.join('\n')).not.toContain('undefined')
 		expect(own.every((text) => text.trim() !== '')).toBe(true)
