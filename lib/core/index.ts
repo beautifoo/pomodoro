@@ -515,10 +515,12 @@ export function tick(
 // The check-in rides a tool result of the main loop, once per pomodoro. It counts as sent from here, so two tool results
 // at once can't both carry it. A check-in's key only grows, and one kept by 0.7.0, which gave one every 25 minutes, can
 // be later in the same stretch: none is given again for it.
-function noted(state: State): {
+const noted = (
+	state: State,
+): {
 	state: State
 	checkIn?: { key: number; text: string }
-} {
+} => {
 	const { due } = state
 	if (due == null || due.key <= (state.sentKey ?? 0)) return { state }
 	return {
