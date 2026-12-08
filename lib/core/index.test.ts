@@ -13,13 +13,13 @@ import {
 	type Stored,
 	settingsFrom,
 	type TallyEntry,
+	TICK,
 	type Timer,
 	tick,
 } from './index'
 import { LANGUAGES, type Language, messages } from './messages'
 
 const T0 = 1_700_000_000_000
-const TICK = 10_000
 const DAY = 24 * 60 * MINUTE
 // 9:00 local time on the day after T0's, and `minutes` after it: the tally's days are local time.
 const NINE = new Date(T0 + DAY).setHours(9, 0, 0, 0)

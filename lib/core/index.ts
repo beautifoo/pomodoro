@@ -87,7 +87,7 @@ const SET = 4
 const REPEAT = 5 * MINUTE
 const AWAY = 2 * MINUTE
 // How often the instance ticks: often enough that a break of just over 3 minutes doesn't fall between two ticks.
-const TICK = 10_000
+export const TICK = 10_000
 // The first minute of the day before `at`'s, local time: the log and the tally keep entries from it, for yesterday's
 // count. Not a fixed 2 days, which miss an hour of yesterday after a 25-hour day.
 const yesterdayStart = (at: number) => {
