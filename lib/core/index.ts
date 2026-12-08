@@ -53,7 +53,7 @@ export function settingsFrom(
 // input in the last minute; the last input that counts (undefined: no look or prompt yet); when the person came back
 // from the latest break, by the first look of the run that made input count again; since when the screen is locked,
 // from the first tick that saw it; the check-in now due, the last one sent, and whether the summary it asked for is
-// still to log; the heads-up now due and the last one sent, each by when its pomodoro ends.
+// still to log.
 type State = {
 	lastActivity: number
 	lookedAt?: number
@@ -64,8 +64,6 @@ type State = {
 	due?: { key: number; text: string }
 	sentKey?: number
 	awaitingSummary: boolean
-	headsUp?: number
-	headsUpKey?: number
 }
 
 // The minute's tick, with the stored timer, the session's repository, whether the screen is locked, and the instance's
@@ -95,14 +93,13 @@ type Effect =
 export const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
 // A pomodoro; the time away that makes a break, and a long one; the pomodoros of a set; how often the alert repeats; the
-// time away after which it's skipped; how long before a pomodoro ends the heads-up comes.
+// time away after which it's skipped.
 const POMODORO = 25 * MINUTE
 const SHORT_BREAK = 3 * MINUTE
 const LONG_BREAK = 15 * MINUTE
 const SET = 4
 const REPEAT = 5 * MINUTE
 const AWAY = 2 * MINUTE
-const AHEAD = 5 * MINUTE
 // How often the instance looks at the input idle time, and how many looks within a minute must see input for it to
 // count: a stray key, a click or a jiggler's nudge is one look.
 const LOOK = 10_000
@@ -184,12 +181,10 @@ export type Instance = {
 	// prompt the person submitted is them being there: it's their own input.
 	activity: (isMain: boolean, byPerson?: boolean) => Promise<void>
 	// What goes with this tool result, if it's of the main loop: the check-in once a pomodoro is up, with the line that
-	// tells the person, and the heads-up shortly before it ends, for the agent alone. Each once per pomodoro, and none
-	// due before the Mac slept.
+	// tells the person. Once per pomodoro, and none due before the Mac slept.
 	toolResult: (isMain: boolean) => Promise<{
 		checkIn?: string
 		notice?: string
-		headsUp?: string
 	}>
 	// A finished response of the main loop, which may hold the summary.
 	reply: (text: string) => Promise<void>
@@ -354,14 +349,12 @@ export function createInstance(
 			if (isTickBehind(await host.now())) await runTick().catch(() => {})
 			const next = noted(state, isMain)
 			state = next.state
-			const { checkIn, headsUp } = next
-			if (checkIn !== undefined) host.keep(checkIn.key)
+			const { checkIn } = next
+			if (checkIn === undefined) return {}
+			host.keep(checkIn.key)
 			return {
-				...(checkIn !== undefined && {
-					checkIn: checkIn.text,
-					notice: `${tomato(settings)}${messages[language].notice}`,
-				}),
-				...(headsUp !== undefined && { headsUp }),
+				checkIn: checkIn.text,
+				notice: `${tomato(settings)}${messages[language].notice}`,
 			}
 		},
 		async reply(text) {
@@ -400,11 +393,6 @@ const check = (minutes: number, isSetUp: boolean) =>
 	(isSetUp
 		? 'Remind them to take a 15 to 30 minute break: their set of 4 pomodoros is done.'
 		: 'Remind them to take a break.')
-
-// So the agent comes to a stopping point as the pomodoro ends.
-const HEADS_UP =
-	"[Pomodoro] The user's pomodoro ends in about 5 minutes. Bring the current step to a stopping point, and don't start " +
-	'anything big.'
 
 // 🍅 before a line, unless the setting turns it off; `word` stands in where the line needs a name to make sense.
 const tomato = (settings: Settings, word = '') =>
@@ -512,12 +500,7 @@ export function tick(
 	let inTally = timer.counted ?? 0
 	if (idle >= SHORT_BREAK)
 		return {
-			state: {
-				...state,
-				due: undefined,
-				headsUp: undefined,
-				backAt: undefined,
-			},
+			state: { ...state, due: undefined, backAt: undefined },
 			effects: [
 				{
 					type: 'persist',
@@ -630,16 +613,11 @@ export function tick(
 			sound: settings.sound,
 		})
 	if (entries.length > 0) effects.push({ type: 'tally', entries })
-	// One check-in per pomodoro, so per stretch, once it's up and until a break, and one heads-up in its last minutes, each
-	// keyed by when it ends, except while quiet.
+	// One check-in per pomodoro, so per stretch, once it's up and until a break, keyed by when it ends, except while quiet.
 	const due = isDue
 		? { key: blockStart + POMODORO, text: check(minutes, isSetUp) }
 		: undefined
-	const headsUp =
-		worked >= POMODORO - AHEAD && worked < POMODORO && !isQuiet
-			? blockStart + POMODORO
-			: undefined
-	return { state: { ...state, due, headsUp }, effects }
+	return { state: { ...state, due }, effects }
 }
 
 // The tally's entries for the pomodoros of the stretch from `run`, after the first `from` up to the `to`th, each at the
@@ -656,29 +634,19 @@ const pomodoros = (
 		kind: 'pomodoro',
 	}))
 
-// The check-in and the heads-up ride a tool result of the main loop, each once per pomodoro. Each counts as sent from
-// here, so two tool results at once can't both carry it. A check-in's key only grows, and one kept by 0.7.0, which
-// gave one every 25 minutes, can be later in the same stretch: none is given again for it.
+// The check-in rides a tool result of the main loop, once per pomodoro. It counts as sent from here, so two tool results
+// at once can't both carry it. A check-in's key only grows, and one kept by 0.7.0, which gave one every 25 minutes, can
+// be later in the same stretch: none is given again for it.
 function noted(
 	state: State,
 	isMain: boolean,
-): { state: State; checkIn?: { key: number; text: string }; headsUp?: string } {
-	if (!isMain) return { state }
-	const { due, headsUp } = state
-	const checkIn =
-		due !== undefined && due.key > (state.sentKey ?? 0) ? due : undefined
-	const isHeadsUp = headsUp !== undefined && headsUp !== state.headsUpKey
+): { state: State; checkIn?: { key: number; text: string } } {
+	const { due } = state
+	if (!isMain || due === undefined || due.key <= (state.sentKey ?? 0))
+		return { state }
 	return {
-		state: {
-			...state,
-			...(checkIn !== undefined && {
-				sentKey: checkIn.key,
-				awaitingSummary: true,
-			}),
-			...(isHeadsUp && { headsUpKey: headsUp }),
-		},
-		checkIn,
-		headsUp: isHeadsUp ? HEADS_UP : undefined,
+		state: { ...state, sentKey: due.key, awaitingSummary: true },
+		checkIn: due,
 	}
 }
 

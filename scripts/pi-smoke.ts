@@ -2,9 +2,8 @@
 // stand-ins for the macOS commands its tick runs. Fails unless that tick, before the first prompt, makes the check-in
 // due and alerts through those commands, the check-in rides the first tool result and reaches the model, once, and the
 // summary the model then gives is logged; unless a second run that continues that session isn't given the same
-// pomodoro's check-in again; unless, 21 minutes into a pomodoro, the heads-up reaches the model once, as a message of
-// its own after the first tool result; unless nothing ticks with a settings file that doesn't fit; and on an extension
-// error. No login, so CI runs it against each Pi it checks.
+// pomodoro's check-in again; unless nothing ticks with a settings file that doesn't fit; and on an extension error. No
+// login, so CI runs it against each Pi it checks.
 // Usage: bun scripts/pi-smoke.ts (after bun run build)
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -56,8 +55,7 @@ const server = Bun.serve({
 		const { messages } = (await request.json()) as {
 			messages: { role: string; content: unknown }[]
 		}
-		// This run's messages: those after the last prompt, as a continued session sends the earlier run's too. Found by
-		// its text, since Pi sends the heads-up as a user message too.
+		// This run's messages: those after the last prompt, as a continued session sends the earlier run's too.
 		const run = messages.slice(
 			messages.findLastIndex((m) =>
 				JSON.stringify(m.content).includes(PROMPT),
@@ -119,14 +117,12 @@ const clean = ({ agentDir, workDir }: Dirs) =>
 		rm(workDir, { recursive: true, force: true }),
 	])
 
-// One run of Pi in new folders, `worked` into a pomodoro, with its settings file made by `settings`, or one that
-// continues the session of an `earlier` run in its folders, on the timer it left. What `seen` held, whether Pi's tick
-// stored the timer and whether it alerted, the summaries logged, the stand-ins' calls and whether an extension threw;
-// Pi's stderr; the folders.
+// One run of Pi in new folders, with its settings file made by `settings`, or one that continues the session of an
+// `earlier` run in its folders, on the timer it left. What `seen` held, whether Pi's tick stored the timer and whether it
+// alerted, the summaries logged, the stand-ins' calls and whether an extension threw; Pi's stderr; the folders.
 async function run(
 	settings?: (path: string) => Promise<unknown>,
 	earlier?: Dirs,
-	worked = 25 * MINUTE,
 ) {
 	seen = []
 	const dirs = earlier ?? {
@@ -141,7 +137,7 @@ async function run(
 	if (earlier === undefined) {
 		const now = Date.now()
 		const seeded: Timer = {
-			blockStart: now - worked,
+			blockStart: now - 25 * MINUTE,
 			seenAt: now,
 			alertedAt: 0,
 		}
@@ -272,19 +268,6 @@ for (const [settings, expected, what] of [
 		},
 		"the check-in wasn't given again in a run that continued the session that got it",
 	],
-	// 21 minutes in: no check-in or alert, and the heads-up, which Pi sends as a message of its own.
-	[
-		'heads-up',
-		{
-			seen: ['assistant tool user*', 'assistant tool user* assistant tool'],
-			ticked: true,
-			alerted: false,
-			logged: [],
-			calls: [IOREG, LOCK],
-			crashed: false,
-		},
-		'the heads-up reached the model once, as a message after the first tool result, not in a tool result, and made no request of its own',
-	],
 	// A setting of an older version is ignored, and the timer runs.
 	[
 		file('{ "workMinutes": 0 }'),
@@ -317,9 +300,7 @@ for (const [settings, expected, what] of [
 	const { got, stderr, dirs } =
 		settings === 'continue'
 			? await run(undefined, earlier)
-			: settings === 'heads-up'
-				? await run(undefined, undefined, 21 * MINUTE)
-				: await run(settings)
+			: await run(settings)
 	if (JSON.stringify(got) !== JSON.stringify(expected)) {
 		console.error(
 			`Pi ${version} (${what}): ${JSON.stringify(got)}, not ${JSON.stringify(expected)}.\n${stderr}`,

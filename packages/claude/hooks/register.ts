@@ -123,29 +123,22 @@ export const register: Register = (on, options) => {
 		return next(e)
 	})
 
-	// A tool call counts as the main loop's activity as it starts and as it ends, not while it waits. The check-in and the
-	// heads-up ride a tool result of the main loop: Claude reads them mid-turn, the person doesn't, and they never wait in
-	// an idle session.
+	// A tool call counts as the main loop's activity as it starts and as it ends, not while it waits. The check-in rides a
+	// tool result of the main loop: Claude reads it mid-turn, the person doesn't, and it never waits in an idle session.
 	on('tool.call', async ($, e, next) => {
 		const isMain = e.agentId === undefined
 		await instance?.activity(isMain)
 		const ran = await next(e)
 		await instance?.activity(isMain)
 		if (ran.deny !== undefined) return ran
-		const { checkIn, notice, headsUp } =
-			(await instance?.toolResult(isMain)) ?? {}
-		if (notice !== undefined)
-			void $.session
-				.append({
-					message: {
-						type: 'system',
-						content: [{ type: 'text', text: notice }],
-					},
-				})
-				.catch(() => {})
-		const notes = [checkIn, headsUp].filter((note) => note !== undefined)
-		if (notes.length === 0) return ran
-		return { ...ran, context: [...(ran.context ?? []), ...notes] }
+		const { checkIn, notice } = (await instance?.toolResult(isMain)) ?? {}
+		if (checkIn === undefined || notice === undefined) return ran
+		void $.session
+			.append({
+				message: { type: 'system', content: [{ type: 'text', text: notice }] },
+			})
+			.catch(() => {})
+		return { ...ran, context: [...(ran.context ?? []), checkIn] }
 	})
 
 	// A response, which is activity; the main loop's may hold the summary.

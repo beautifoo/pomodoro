@@ -67,9 +67,6 @@ The pomodoro under way in the set and the minutes into it: `🍅 3 of 4 · 12/25
 **Alert**:
 The agent's own alert (in Claude Code a toast, and a banner where the terminal raises one; in Pi a warning line) and a chime when a pomodoro is up, asking for a short break, or a long one at the end of a set.
 
-**Heads-up**:
-A note on a tool result of the main loop about 5 minutes before a pomodoro ends, so the agent comes to a stopping point; the person doesn't see it.
-
 **Check-in**:
 A note on a tool result of the main loop that a pomodoro is up, asking the agent to carry on, to sum up if that helps, and to remind the person of the break, the long one at the end of a set. Always on.
 _Avoid_: reminder, rabbit-hole check
@@ -89,7 +86,7 @@ The pomodoros and breaks of the last 14 days, each with the repository in use, t
 - A **Break** ends the **Pomodoro** under way, and the next starts after it; without one, none does.
 - A **Short break** keeps the **Set**; a **Long break** starts a new one. Once the fourth **Pomodoro** of a **Set** is up, the **Alert**, the warning and the **Check-in** ask for a **Long break** until one comes.
 - The first **Alert** comes when a **Pomodoro** is up, then one every 5 minutes until a **Break**, once per **Agent**, and none while **Quiet**.
-- Each **Session** gets at most one **Check-in** per **Pomodoro**, on its **Main loop**'s first tool result once the **Pomodoro** is up and until a **Break**. Likewise one **Heads-up** per **Pomodoro**, before it ends. Neither while **Quiet**.
+- Each **Session** gets at most one **Check-in** per **Pomodoro**, on its **Main loop**'s first tool result once the **Pomodoro** is up and until a **Break**, and none while **Quiet**.
 - A **Check-in** gets at most one **Summary**, which goes into the **Log**.
 
 ## Example dialogue

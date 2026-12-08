@@ -361,21 +361,6 @@ test('a line in the transcript tells the person the check-in went out', async ($
 	)
 })
 
-// For Claude alone: nothing of it shows in the conversation.
-test("the heads-up rides a tool result's context 5 minutes before the pomodoro ends, once", async ($, on) => {
-	const { clock, session } = world(on, () => 0)
-	await start($)
-	const call = { tool: 'Bash' as const, command: 'ls' }
-	await clock.advance(19 * MIN)
-	expect((await $.tool.call(call)).context).toBeUndefined()
-	await clock.advance(MIN)
-	expect((await $.tool.call(call)).context).toEqual([
-		"[Pomodoro] The user's pomodoro ends in about 5 minutes. Bring the current step to a stopping point, and don't start anything big.",
-	])
-	expect((await $.tool.call(call)).context).toBeUndefined()
-	expect(session.appended()).toEqual([])
-})
-
 // The check-in is for Claude's own loop, and a denied call returns no result to carry it.
 test("a subagent's tool call, or one that was denied, doesn't take the check-in", async ($, on) => {
 	// Beneath the mod, before world()'s answer to every tool call.

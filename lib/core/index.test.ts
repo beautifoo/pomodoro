@@ -439,47 +439,7 @@ test('a check-in kept by 0.7.0 later in the stretch is not given again', async (
 	expect(await pomodoro.toolResult(true)).toEqual({})
 })
 
-const HEADS_UP =
-	"[Pomodoro] The user's pomodoro ends in about 5 minutes. Bring the current step to a stopping point, and don't start anything big."
-
-test('the heads-up comes once, 5 minutes before the pomodoro ends, on a main-loop tool result', async () => {
-	const w = world()
-	const pomodoro = start(w)
-	await w.set(T0 + 19 * MINUTE)
-	expect(await pomodoro.toolResult(true)).toEqual({})
-	await w.set(T0 + 20 * MINUTE + 30_000)
-	expect(await pomodoro.toolResult(false)).toEqual({})
-	expect(await pomodoro.toolResult(true)).toEqual({ headsUp: HEADS_UP })
-	await w.set(T0 + 21 * MINUTE)
-	expect(await pomodoro.toolResult(true)).toEqual({})
-	// The check-in when this pomodoro is up, and with no break, no next pomodoro to give a heads-up for.
-	await w.set(T0 + 26 * MINUTE)
-	expect((await pomodoro.toolResult(true)).headsUp).toBeUndefined()
-	await w.set(T0 + 45 * MINUTE + 30_000)
-	expect(await pomodoro.toolResult(true)).toEqual({})
-
-	// After a break, the next pomodoro's.
-	const back = T0 + 29 * MINUTE + 10_000
-	const rested = world({
-		idle: inputs([
-			...steady(T0, T0 + 25 * MINUTE),
-			...steady(back, back + 25 * MINUTE),
-		]),
-	})
-	const next = start(rested)
-	await rested.set(back + 21 * MINUTE)
-	expect(await next.toolResult(true)).toEqual({ headsUp: HEADS_UP })
-
-	// None while quiet.
-	const quiet = world()
-	const meeting = start(quiet)
-	await quiet.set(T0 + 10 * MINUTE)
-	await meeting.command('quiet')
-	await quiet.set(T0 + 20 * MINUTE + 30_000)
-	expect(await meeting.toolResult(true)).toEqual({})
-})
-
-test('a break clears the check-in and the heads-up due', async () => {
+test('a break clears the check-in due', async () => {
 	let leftAt = Infinity
 	const w = world({ idle: (now) => (now >= leftAt ? now - leftAt : 0) })
 	const pomodoro = start(w)
@@ -488,13 +448,6 @@ test('a break clears the check-in and the heads-up due', async () => {
 	await w.advance(6 * MINUTE)
 	expect(w.label()).toBe('🍅 on a break')
 	expect(await pomodoro.toolResult(true)).toEqual({})
-
-	// Away from 20 minutes in, as the heads-up came due: on the break, none.
-	const away = world({ idle: inputs(steady(T0, T0 + 20 * MINUTE)) })
-	const resting = start(away)
-	await away.set(T0 + 23 * MINUTE)
-	expect(away.label()).toBe('🍅 on a break')
-	expect(await resting.toolResult(true)).toEqual({})
 })
 
 test("the check-in's summary is logged from the first reply that has one, until the turn ends", async () => {
