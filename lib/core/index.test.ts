@@ -241,7 +241,7 @@ const texts = (checkIns: unknown) => (checkIns as CheckIn[]).map((c) => c.text)
 async function checkedIn(w: World) {
 	const pomodoro = start(w)
 	await w.advance(26 * MINUTE)
-	expect((await pomodoro.toolResult(true)).checkIn).toBeDefined()
+	expect((await pomodoro.toolResult()).checkIn).toBeDefined()
 	return pomodoro
 }
 
@@ -383,24 +383,23 @@ test("one check-in per pomodoro, so one until a break, on a main-loop tool resul
 	const w = world()
 	const pomodoro = start(w)
 	await w.advance(26 * MINUTE)
-	expect(await pomodoro.toolResult(false)).toEqual({})
-	expect(await pomodoro.toolResult(true)).toEqual({
+	expect(await pomodoro.toolResult()).toEqual({
 		checkIn: expect.stringContaining(
 			'[Pomodoro] The user has been working for 26 minutes without a break.',
 		),
 		notice: '🍅 Pomodoro: told the agent your pomodoro is up.',
 	})
-	expect(await pomodoro.toolResult(true)).toEqual({})
+	expect(await pomodoro.toolResult()).toEqual({})
 	expect(w.keeps).toEqual([T0 + 25 * MINUTE])
 
 	// A reload (a /config change): the session's next instance gets what this one kept.
 	pomodoro.stop()
 	const reloaded = start(w, {}, { kept: w.keeps[0] })
 	await w.settle()
-	expect(await reloaded.toolResult(true)).toEqual({})
+	expect(await reloaded.toolResult()).toEqual({})
 	// Still no break 25 minutes later: no next pomodoro, so no second check-in.
 	await w.advance(25 * MINUTE)
-	expect(await reloaded.toolResult(true)).toEqual({})
+	expect(await reloaded.toolResult()).toEqual({})
 	expect(w.keeps).toEqual([T0 + 25 * MINUTE])
 })
 
@@ -414,7 +413,7 @@ test('a check-in kept by 0.7.0 later in the stretch is not given again', async (
 	})
 	const pomodoro = start(w, {}, { kept: blockStart + 50 * MINUTE })
 	await w.settle()
-	expect(await pomodoro.toolResult(true)).toEqual({})
+	expect(await pomodoro.toolResult()).toEqual({})
 })
 
 test('a break clears the check-in due', async () => {
@@ -425,7 +424,7 @@ test('a break clears the check-in due', async () => {
 	leftAt = w.now()
 	await w.advance(6 * MINUTE)
 	expect(w.label()).toBe('🍅 on a break')
-	expect(await pomodoro.toolResult(true)).toEqual({})
+	expect(await pomodoro.toolResult()).toEqual({})
 })
 
 test("the check-in's summary is logged from the first reply that has one", async () => {
@@ -434,12 +433,12 @@ test("the check-in's summary is logged from the first reply that has one", async
 	// No summary is awaited before the check-in.
 	await pomodoro.reply('Pomodoro: early.')
 	await w.advance(26 * MINUTE)
-	expect((await pomodoro.toolResult(true)).checkIn).toBeDefined()
+	expect((await pomodoro.toolResult()).checkIn).toBeDefined()
 	await pomodoro.reply('Wrote a.txt.')
 	await pomodoro.reply('Done.\n\nPomodoro: on the goal.')
 	await pomodoro.reply('Pomodoro: again.')
 	// Only the tool result that carries the check-in starts a wait.
-	expect(await pomodoro.toolResult(true)).toEqual({})
+	expect(await pomodoro.toolResult()).toEqual({})
 	await pomodoro.reply('Pomodoro: after another tool result.')
 	expect(w.store.checkIns).toEqual([
 		{ at: T0 + 26 * MINUTE, text: 'Pomodoro: on the goal.' },
@@ -741,7 +740,7 @@ test('quiet keeps counting with no alert or check-in, and the alert comes as soo
 	expect(w.label()).toBe('🍅 quiet · 1 of 4 · 20/25m')
 	await w.set(T0 + 60 * MINUTE)
 	expect(w.notified).toEqual([])
-	expect(await pomodoro.toolResult(true)).toEqual({})
+	expect(await pomodoro.toolResult()).toEqual({})
 	expect(w.shows.at(-1)).toEqual({
 		label: '🍅 quiet · 1 of 4 · 25/25m',
 		warning: undefined,
@@ -755,7 +754,7 @@ test('quiet keeps counting with no alert or check-in, and the alert comes as soo
 		label: '🍅 1 of 4 · 25/25m',
 		warning: '🍅 60m, time for a break',
 	})
-	expect((await pomodoro.toolResult(true)).checkIn).toBeDefined()
+	expect((await pomodoro.toolResult()).checkIn).toBeDefined()
 })
 
 // Even when the last alert was a minute before quiet began.
@@ -1033,7 +1032,7 @@ test("a tool result right after waking doesn't send the check-in due before the 
 	const pomodoro = start(w)
 	await w.set(T0 + 26 * MINUTE)
 	w.sleep(60 * MINUTE)
-	expect(await pomodoro.toolResult(true)).toEqual({})
+	expect(await pomodoro.toolResult()).toEqual({})
 })
 
 // The first tick after a reload reads the input before it, a key 5 minutes ago too: the break goes on from when it began.
@@ -1246,12 +1245,12 @@ test('the check-in at the end of a set asks for the long break, and after 100 mi
 	})
 	const pomodoro = start(w)
 	await w.set(at(26))
-	expect((await pomodoro.toolResult(true)).checkIn).toEndWith(
+	expect((await pomodoro.toolResult()).checkIn).toEndWith(
 		'Remind them to take a break.',
 	)
 	// The fourth pomodoro of the set is up.
 	await w.set(at(116))
-	expect((await pomodoro.toolResult(true)).checkIn).toEndWith(
+	expect((await pomodoro.toolResult()).checkIn).toEndWith(
 		'Remind them to take a 15 to 30 minute break: their set of 4 pomodoros is done.',
 	)
 
@@ -1259,7 +1258,7 @@ test('the check-in at the end of a set asks for the long break, and after 100 mi
 	const straight = world()
 	const long = start(straight)
 	await straight.set(at(101))
-	expect((await long.toolResult(true)).checkIn).toEndWith(
+	expect((await long.toolResult()).checkIn).toEndWith(
 		'Remind them to take a break.',
 	)
 	expect(straight.notified.at(-1)).toBe(
@@ -1342,7 +1341,7 @@ test('without the emoji, the line that tells the person about the check-in has n
 	const w = world()
 	const pomodoro = start(w, { emoji: false })
 	await w.advance(26 * MINUTE)
-	expect((await pomodoro.toolResult(true)).notice).toBe(
+	expect((await pomodoro.toolResult()).notice).toBe(
 		'Pomodoro: told the agent your pomodoro is up.',
 	)
 })

@@ -119,10 +119,9 @@ export const register: Register = (on, options) => {
 	// The check-in rides a tool result of the main loop: Claude reads it mid-turn, the person doesn't, and it never waits in
 	// an idle session.
 	on('tool.call', async ($, e, next) => {
-		const isMain = e.agentId === undefined
 		const ran = await next(e)
-		if (ran.deny !== undefined) return ran
-		const { checkIn, notice } = (await instance?.toolResult(isMain)) ?? {}
+		if (e.agentId !== undefined || ran.deny !== undefined) return ran
+		const { checkIn, notice } = (await instance?.toolResult()) ?? {}
 		if (checkIn === undefined || notice === undefined) return ran
 		void $.session
 			.append({

@@ -136,8 +136,8 @@ export default async function (pi: ExtensionAPI) {
 	// The check-in rides a tool result of the agent's own, not one another tool made: it reads it mid-run, and it never
 	// waits in an idle session.
 	pi.on('tool_result', async (e, ctx) => {
-		const isMain = e.parentToolCallId === undefined
-		const { checkIn, notice } = (await instance?.toolResult(isMain)) ?? {}
+		if (e.parentToolCallId !== undefined) return
+		const { checkIn, notice } = (await instance?.toolResult()) ?? {}
 		if (checkIn === undefined || notice === undefined) return
 		ctx.ui.notify(notice, 'info')
 		// Replacing the content drops the structured content unless it comes back too.

@@ -158,9 +158,9 @@ export type Instance = {
 	tick: () => Promise<void>
 	// A prompt the person submitted: their own input. The agent's own work isn't the person there.
 	prompt: () => Promise<void>
-	// What goes with this tool result, if it's of the main loop: the check-in once a pomodoro is up, with the line that
-	// tells the person. Once per pomodoro, and none due before the Mac slept.
-	toolResult: (isMain: boolean) => Promise<{
+	// What goes with a tool result of the main loop: the check-in once a pomodoro is up, with the line that tells the
+	// person. Once per pomodoro, and none due before the Mac slept.
+	toolResult: () => Promise<{
 		checkIn?: string
 		notice?: string
 	}>
@@ -294,9 +294,9 @@ export function createInstance(
 			const now = await catchUp()
 			state = { ...state, lastInput: now }
 		},
-		async toolResult(isMain) {
+		async toolResult() {
 			await catchUp()
-			const next = noted(state, isMain)
+			const next = noted(state)
 			state = next.state
 			const { checkIn } = next
 			if (checkIn === undefined) return {}
@@ -493,13 +493,12 @@ export function tick(
 // The check-in rides a tool result of the main loop, once per pomodoro. It counts as sent from here, so two tool results
 // at once can't both carry it. A check-in's key only grows, and one kept by 0.7.0, which gave one every 25 minutes, can
 // be later in the same stretch: none is given again for it.
-function noted(
-	state: State,
-	isMain: boolean,
-): { state: State; checkIn?: { key: number; text: string } } {
+function noted(state: State): {
+	state: State
+	checkIn?: { key: number; text: string }
+} {
 	const { due } = state
-	if (!isMain || due === undefined || due.key <= (state.sentKey ?? 0))
-		return { state }
+	if (due === undefined || due.key <= (state.sentKey ?? 0)) return { state }
 	return {
 		state: { ...state, sentKey: due.key, awaitingSummary: true },
 		checkIn: due,
