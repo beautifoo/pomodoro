@@ -196,7 +196,7 @@ export function createInstance(
 	const isRunning = () => cancelClock !== undefined && !isStopped
 	// When the last tick began. A sleeping Mac stops the clock, so the first event after it wakes can come before the
 	// first tick: then the tick comes first, so it finds the break from the input before the sleep, and a check-in due
-	// before it isn't sent. The time now.
+	// before it isn't sent.
 	let lastTickAt = 0
 	const catchUp = async () => {
 		const now = await host.now()
@@ -206,7 +206,6 @@ export function createInstance(
 			} catch {
 				// The next tick tries again.
 			}
-		return now
 	}
 
 	// The agent's alert, then the chime.
@@ -272,7 +271,8 @@ export function createInstance(
 	// now, even within 5 minutes of the last alert. After a sleep the tick comes first, so the gap doesn't end quiet just
 	// turned on.
 	async function toggleQuiet() {
-		const now = await catchUp()
+		await catchUp()
+		const now = await host.now()
 		const timer = quietToggled((await host.load('timer')) ?? {}, now)
 		await host.save('timer', timer)
 		// Only where the clock runs, which is where the count shows.
@@ -302,7 +302,8 @@ export function createInstance(
 		},
 		tick: runTick,
 		async prompt() {
-			const now = await catchUp()
+			await catchUp()
+			const now = await host.now()
 			state = { ...state, lastInput: now }
 		},
 		async maybeCheckIn() {
