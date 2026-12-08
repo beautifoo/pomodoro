@@ -136,7 +136,7 @@ export default async function (pi: ExtensionAPI) {
 	// The check-in rides a tool result of the agent's own, not one another tool made: it reads it mid-run, and it never
 	// waits in an idle session.
 	pi.on('tool_result', async (e, ctx) => {
-		if (e.parentToolCallId !== undefined) return
+		if (e.parentToolCallId != null) return
 		const maybeNote = await instance?.maybeCheckIn()
 		if (maybeNote == null) return
 		const { checkIn, notice } = maybeNote

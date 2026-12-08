@@ -120,7 +120,7 @@ export const register: Register = (on, options) => {
 	// an idle session.
 	on('tool.call', async ($, e, next) => {
 		const ran = await next(e)
-		if (e.agentId !== undefined || ran.deny !== undefined) return ran
+		if (e.agentId != null || ran.deny != null) return ran
 		const maybeNote = await instance?.maybeCheckIn()
 		if (maybeNote == null) return ran
 		const { checkIn, notice } = maybeNote
@@ -135,7 +135,7 @@ export const register: Register = (on, options) => {
 	// A response of the main loop, which may hold the summary.
 	on('turn.step', async function* (_, e, next) {
 		const response = yield* next(e)
-		if (e.agentId === undefined) await instance?.reply(response.answer)
+		if (e.agentId == null) await instance?.reply(response.answer)
 		return response
 	})
 

@@ -193,7 +193,7 @@ export function createInstance(
 	// What ends the clock.
 	let cancelClock: (() => void) | undefined
 	let isStopped = false
-	const isRunning = () => cancelClock !== undefined && !isStopped
+	const isRunning = () => cancelClock != null && !isStopped
 	// When the last tick began. A sleeping Mac stops the clock, so the first event after it wakes can come before the
 	// first tick: then the tick comes first, so it finds the break from the input before the sleep, and a check-in due
 	// before it isn't sent.
@@ -231,8 +231,7 @@ export function createInstance(
 		// in, and nothing is locked.
 		const idleMs = remote ? undefined : ioregIdleMs(await output(IOREG))
 		const isLocked =
-			idleMs !== undefined &&
-			(await output(LOCK)).includes('"IOConsoleLocked" = Yes')
+			idleMs != null && (await output(LOCK)).includes('"IOConsoleLocked" = Yes')
 		const next = tick(
 			state,
 			{
@@ -371,19 +370,19 @@ export function tick(
 	// The person's input since about the last tick, not under the lock screen (a fumbled password, the password itself).
 	// With a second to spare, so a jiggler's nudge or a key is new at one tick only.
 	const inputAt =
-		idleMs !== undefined && idleMs < TICK - 1_000 && !isLocked
+		idleMs != null && idleMs < TICK - 1_000 && !isLocked
 			? now - idleMs
 			: undefined
 	// The input the previous tick saw, when this one sees some too, not across a gap: the first of two in a row.
-	const firstAt = inputAt !== undefined && !isGap ? previous.inputAt : undefined
+	const firstAt = inputAt != null && !isGap ? previous.inputAt : undefined
 	const state = {
 		...previous,
 		lockedSince,
 		inputAt,
 		// Input counts once two ticks in a row saw it, so a stray key doesn't; on a first install, at once. After a lock,
 		// the second unlocked tick that sees input reads the return.
-		...(inputAt !== undefined &&
-			(firstAt !== undefined || timer.lastInput == null) && {
+		...(inputAt != null &&
+			(firstAt != null || timer.lastInput == null) && {
 				lastInput: Math.max(previous.lastInput ?? 0, inputAt),
 			}),
 	}
@@ -521,7 +520,7 @@ function noted(state: State): {
 	checkIn?: { key: number; text: string }
 } {
 	const { due } = state
-	if (due === undefined || due.key <= (state.sentKey ?? 0)) return { state }
+	if (due == null || due.key <= (state.sentKey ?? 0)) return { state }
 	return {
 		state: { ...state, sentKey: due.key, awaitingSummary: true },
 		checkIn: due,
@@ -573,7 +572,7 @@ function today(
 	const breaks = tally.filter((entry) => entry.kind === 'break')
 	const todays = pomodoros.filter((p) => isToday(p.at))
 	const current =
-		timer.blockStart !== undefined && now - (timer.seenAt ?? 0) < SHORT_BREAK
+		timer.blockStart != null && now - (timer.seenAt ?? 0) < SHORT_BREAK
 			? (timer.breakStart ?? now) - timer.blockStart
 			: 0
 	const stretches = [
