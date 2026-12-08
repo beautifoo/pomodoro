@@ -158,7 +158,7 @@ describe('English reads as it always has', () => {
 
 	test('quiet on', () => {
 		expect(en.quietOn).toBe(
-			'Quiet is on: no alerts or check-ins for 109 minutes, or until you run /pomodoro quiet again, or lock the screen or close the lid for 3 minutes. The count goes on.',
+			'Quiet is on: there are no alerts or check-ins. Quiet stops after 109 minutes, when you run /pomodoro quiet again, or when you lock the screen or close the lid for 3 minutes. The count continues.',
 		)
 	})
 })

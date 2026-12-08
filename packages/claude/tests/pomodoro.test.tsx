@@ -138,9 +138,7 @@ const start = ($: Engine) =>
 // Not a literal: Claude Code 2.1.304's test kit passes `agentId` on but doesn't declare it.
 const checked = async ($: Engine, agentId?: string) => {
 	const call = { tool: 'Bash' as const, command: 'ls', agentId }
-	return JSON.stringify(await $.tool.call(call)).includes(
-		'[Pomodoro] The user has been working',
-	)
+	return JSON.stringify(await $.tool.call(call)).includes('[Pomodoro] It is ')
 }
 
 // What /pomodoro prints for `args`.
@@ -219,7 +217,7 @@ test("the alert goes through the terminal's notification, and nothing else posts
 	await start($)
 	await clock.advance(25 * MIN)
 	expect(notified).toEqual([
-		'25 minutes without a break. Stand up and look away from the screen for 3 to 5 minutes.',
+		'25 minutes without a break. Stand and look away from the screen for 3 to 5 minutes.',
 	])
 	expect(chimes.length).toBe(1)
 })
@@ -232,7 +230,7 @@ test('/pomodoro is registered to run mid-turn', async ($, on) => {
 		{
 			name: 'pomodoro',
 			description:
-				"Shows today's pomodoros and check-ins, or turns quiet on or off to hold the alerts during a meeting.",
+				'Shows the pomodoros and check-ins of today, or sets quiet on or off to stop the alerts during a meeting.',
 			argumentHint: 'today | quiet',
 			immediate: true,
 		},
@@ -242,7 +240,9 @@ test('/pomodoro is registered to run mid-turn', async ($, on) => {
 test('/pomodoro quiet answers with what the instance says', async ($, on) => {
 	world(on, () => 0)
 	await start($)
-	expect(await pomodoro($, 'quiet')).toStartWith('Quiet is on: no alerts')
+	expect(await pomodoro($, 'quiet')).toStartWith(
+		'Quiet is on: there are no alerts',
+	)
 })
 
 // Claude Code's free-text `language` setting before the Mac's; /config's rows for the plugin's settings too.

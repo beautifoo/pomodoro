@@ -70,7 +70,7 @@ test('settingsFrom names every value of the wrong kind, takes an empty one as le
 	})
 	for (const json of [[], null, 25])
 		expect(settingsFrom(json)).toEqual({
-			problems: ['the file must hold a JSON object'],
+			problems: ['the file must contain a JSON object'],
 		})
 	expect(settingsFrom({ sound: '' })).toEqual(DEFAULTS)
 	expect(settingsFrom({ theme: 'dark' })).toEqual(DEFAULTS)
@@ -230,8 +230,8 @@ test('alerts when a pomodoro is up, then every 5 minutes while there is no break
 	})
 	await w.advance(5 * MINUTE)
 	expect(w.notified).toEqual([
-		'🍅 25 minutes without a break. Stand up and look away from the screen for 3 to 5 minutes.',
-		'🍅 30 minutes without a break. Stand up and look away from the screen for 3 to 5 minutes.',
+		'🍅 25 minutes without a break. Stand and look away from the screen for 3 to 5 minutes.',
+		'🍅 30 minutes without a break. Stand and look away from the screen for 3 to 5 minutes.',
 	])
 	// Ghostty shows the banner of the tab in front for a few seconds only, and a Focus silences it: each alert also chimes.
 	expect(sounds(w)).toEqual([CHIME, CHIME])
@@ -401,7 +401,7 @@ test("one check-in per pomodoro, so one until a break, on a main-loop tool resul
 	await w.advance(26 * MINUTE)
 	expect(await pomodoro.maybeCheckIn()).toEqual({
 		checkIn: expect.stringContaining(
-			'[Pomodoro] The user has been working for 26 minutes without a break.',
+			"[Pomodoro] It is 26 minutes since the user's last break.",
 		),
 		notice: '🍅 Pomodoro: told the agent your pomodoro is up.',
 	})
@@ -556,7 +556,9 @@ test('/pomodoro today with nothing yet', async () => {
 	const w = world()
 	const pomodoro = start(w)
 	for (const args of ['', ' today '])
-		expect(await pomodoro.command(args)).toBe('Today: no pomodoros yet.')
+		expect(await pomodoro.command(args)).toBe(
+			'Today: no pomodoros at this time.',
+		)
 })
 
 test("/pomodoro lists today's check-ins under the day's count", async () => {
@@ -569,7 +571,7 @@ test("/pomodoro lists today's check-ins under the day's count", async () => {
 	]
 	for (const args of ['', ' today '])
 		expect(await pomodoro.command(args)).toMatch(
-			/^Today: no pomodoros yet\.\n\d\d:\d\d {2}Pomodoro: on the goal\.\n\d\d:\d\d {2}Line one\.\n {7}Line two\.$/,
+			/^Today: no pomodoros at this time\.\n\d\d:\d\d {2}Pomodoro: on the goal\.\n\d\d:\d\d {2}Line one\.\n {7}Line two\.$/,
 		)
 })
 
@@ -637,7 +639,9 @@ test('a pomodoro cut short by a break is not in the tally', async () => {
 	})
 	const pomodoro = start(w)
 	await w.set(nine(30))
-	expect(await pomodoro.command('today')).toBe('Today: no pomodoros yet.')
+	expect(await pomodoro.command('today')).toBe(
+		'Today: no pomodoros at this time.',
+	)
 })
 
 test("the night before the first pomodoro is no long break, and its stretch not the day's longest", async () => {
@@ -798,7 +802,7 @@ test('/pomodoro with anything else gives the usage', async () => {
 })
 
 const QUIET_ON =
-	'Quiet is on: no alerts or check-ins for 109 minutes, or until you run /pomodoro quiet again, or lock the screen or close the lid for 3 minutes. The count goes on.'
+	'Quiet is on: there are no alerts or check-ins. Quiet stops after 109 minutes, when you run /pomodoro quiet again, or when you lock the screen or close the lid for 3 minutes. The count continues.'
 const QUIET_OFF = 'Quiet is off.'
 
 test('quiet keeps counting with no alert or check-in, and the alert comes as soon as it ends', async () => {
@@ -817,7 +821,7 @@ test('quiet keeps counting with no alert or check-in, and the alert comes as soo
 	// Off: a tick at once, which alerts and makes the check-in due.
 	expect(await pomodoro.command(' quiet ')).toBe(QUIET_OFF)
 	expect(w.notified).toEqual([
-		'🍅 60 minutes without a break. Stand up and look away from the screen for 3 to 5 minutes.',
+		'🍅 60 minutes without a break. Stand and look away from the screen for 3 to 5 minutes.',
 	])
 	expect(w.shows.at(-1)).toEqual({
 		label: '🍅 1 of 4 · 25/25m',
@@ -952,7 +956,7 @@ test('then quiet ends by itself, and the alert comes at once', async () => {
 	await pomodoro.command('quiet')
 	await w.set(T0 + 129 * MINUTE)
 	expect(w.notified).toEqual([
-		'🍅 129 minutes without a break. Stand up and look away from the screen for 3 to 5 minutes.',
+		'🍅 129 minutes without a break. Stand and look away from the screen for 3 to 5 minutes.',
 	])
 })
 
@@ -1306,9 +1310,9 @@ test("after the fourth the alert asks for the long break, and a short break does
 	})
 	start(w)
 	const short =
-		'🍅 25 minutes without a break. Stand up and look away from the screen for 3 to 5 minutes.'
+		'🍅 25 minutes without a break. Stand and look away from the screen for 3 to 5 minutes.'
 	const long =
-		'🍅 25 minutes without a break. Your set of 4 pomodoros is done: take a 15 to 30 minute break.'
+		'🍅 25 minutes without a break. You completed your set of 4 pomodoros. Start a break of 15 to 30 minutes.'
 	await w.set(at(116))
 	expect(w.notified).toEqual([short, short, short, long])
 	expect(w.shows.at(-1)?.warning).toBe('🍅 25m, time for a long break')
@@ -1401,12 +1405,12 @@ test('the check-in at the end of a set asks for the long break, and after 100 mi
 	const pomodoro = start(w)
 	await w.set(at(26))
 	expect((await pomodoro.maybeCheckIn())?.checkIn).toEndWith(
-		'Remind them to take a break.',
+		'Tell the user to start a break.',
 	)
 	// The fourth pomodoro of the set is up.
 	await w.set(at(116))
 	expect((await pomodoro.maybeCheckIn())?.checkIn).toEndWith(
-		'Remind them to take a 15 to 30 minute break: their set of 4 pomodoros is done.',
+		'Tell the user to start a break of 15 to 30 minutes. The user completed a set of 4 pomodoros.',
 	)
 
 	// 100 minutes straight is one pomodoro, not a set: the alert and the check-in ask for a short break.
@@ -1414,10 +1418,10 @@ test('the check-in at the end of a set asks for the long break, and after 100 mi
 	const long = start(straight)
 	await straight.set(at(101))
 	expect((await long.maybeCheckIn())?.checkIn).toEndWith(
-		'Remind them to take a break.',
+		'Tell the user to start a break.',
 	)
 	expect(straight.notified.at(-1)).toBe(
-		'🍅 100 minutes without a break. Stand up and look away from the screen for 3 to 5 minutes.',
+		'🍅 100 minutes without a break. Stand and look away from the screen for 3 to 5 minutes.',
 	)
 })
 
@@ -1488,7 +1492,7 @@ test('without the emoji, the alert has no tomato', async () => {
 	start(w, { emoji: false })
 	await w.advance(25 * MINUTE)
 	expect(w.notified).toEqual([
-		'25 minutes without a break. Stand up and look away from the screen for 3 to 5 minutes.',
+		'25 minutes without a break. Stand and look away from the screen for 3 to 5 minutes.',
 	])
 })
 

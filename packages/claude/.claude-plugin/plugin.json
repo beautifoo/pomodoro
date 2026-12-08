@@ -8,13 +8,13 @@
 		"sound": {
 			"type": "boolean",
 			"title": "Chime",
-			"description": "Play a chime with each alert (macOS). You hear it through a Focus, and while the Claude tab is in front, where Ghostty shows the banner for a few seconds only.",
+			"description": "Play a chime with each alert (macOS). You hear it also when a Focus is on, and when the Claude tab is active. When this tab is active, Ghostty shows the banner for only a short time.",
 			"default": true
 		},
 		"emoji": {
 			"type": "boolean",
 			"title": "Tomato emoji",
-			"description": "Show 🍅 in the count, the status line, the toasts and the transcript note. Off, the footer count reads 'pomodoro 3 of 4 · 12/25m'.",
+			"description": "Show 🍅 in the count, the status line, the toasts and the transcript note. When this setting is off, the footer count shows 'pomodoro 3 of 4 · 12/25m'.",
 			"default": true
 		}
 	}

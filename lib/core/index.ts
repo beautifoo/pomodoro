@@ -344,12 +344,12 @@ export function createInstance(
 // Whether to sum up, and when, is the agent's call: nothing stops it or asks the person anything. At the end of a set,
 // the long break.
 const check = (minutes: number, isSetUp: boolean) =>
-	`[Pomodoro] The user has been working for ${minutes} minutes without a break. Carry on with the task. ` +
-	'If it would help them, include in your next reply a short summary of the session so far, and whether it still ' +
-	'serves the original goal, in a paragraph that starts with "Pomodoro:". ' +
+	`[Pomodoro] It is ${minutes} minutes since the user's last break. Continue the task. ` +
+	'If it helps the user, include a short summary of the session in your next reply. In the summary, tell if the ' +
+	'session continues to agree with the initial goal. Put the summary in a paragraph that starts with "Pomodoro:". ' +
 	(isSetUp
-		? 'Remind them to take a 15 to 30 minute break: their set of 4 pomodoros is done.'
-		: 'Remind them to take a break.')
+		? 'Tell the user to start a break of 15 to 30 minutes. The user completed a set of 4 pomodoros.'
+		: 'Tell the user to start a break.')
 
 // 🍅 before a line, unless the setting turns it off; `word` stands in where the line needs a name to make sense.
 const tomato = (settings: Settings, word = '') =>

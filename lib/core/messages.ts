@@ -64,41 +64,41 @@ const plural = (
 
 const en: Messages = {
 	description:
-		"Shows today's pomodoros and check-ins, or turns quiet on or off to hold the alerts during a meeting.",
+		'Shows the pomodoros and check-ins of today, or sets quiet on or off to stop the alerts during a meeting.',
 	usage: 'Usage: /pomodoro [today|quiet]',
 	today: ({ mark, pomodoros, yesterday, longBreaks, late, longest }) =>
 		`Today: ${mark}${plural('en', pomodoros, { one: 'pomodoro', other: 'pomodoros' })} (yesterday ${yesterday}), ${plural('en', longBreaks, { one: 'long break', other: 'long breaks' })}, ${plural('en', late, { one: 'late break', other: 'late breaks' })}, longest ${longest}m`,
-	noPomodoros: 'Today: no pomodoros yet.',
+	noPomodoros: 'Today: no pomodoros at this time.',
 	onABreak: 'on a break',
 	count: (position, minutes) => `${position} of 4 · ${minutes}/25m`,
 	due: (minutes) => `${minutes}m, time for a break`,
 	dueLong: (minutes) => `${minutes}m, time for a long break`,
 	alert: (minutes) =>
-		`${minutes} minutes without a break. Stand up and look away from the screen for 3 to 5 minutes.`,
+		`${minutes} minutes without a break. Stand and look away from the screen for 3 to 5 minutes.`,
 	alertLong: (minutes) =>
-		`${minutes} minutes without a break. Your set of 4 pomodoros is done: take a 15 to 30 minute break.`,
+		`${minutes} minutes without a break. You completed your set of 4 pomodoros. Start a break of 15 to 30 minutes.`,
 	quiet: 'quiet',
 	quietOn:
-		'Quiet is on: no alerts or check-ins for 109 minutes, or until you run /pomodoro quiet again, or lock the screen or close the lid for 3 minutes. The count goes on.',
+		'Quiet is on: there are no alerts or check-ins. Quiet stops after 109 minutes, when you run /pomodoro quiet again, or when you lock the screen or close the lid for 3 minutes. The count continues.',
 	quietOff: 'Quiet is off.',
 	notice: 'Pomodoro: told the agent your pomodoro is up.',
 	settings: {
 		sound: {
 			label: 'Chime',
 			description:
-				'Play a chime with each alert (macOS). You hear it through a Focus, and while the Claude tab is in front, where Ghostty shows the banner for a few seconds only.',
+				'Play a chime with each alert (macOS). You hear it also when a Focus is on, and when the Claude tab is active. When this tab is active, Ghostty shows the banner for only a short time.',
 		},
 		emoji: {
 			label: 'Tomato emoji',
 			description:
-				"Show 🍅 in the count, the status line, the toasts and the transcript note. Off, the footer count reads 'pomodoro 3 of 4 · 12/25m'.",
+				"Show 🍅 in the count, the status line, the toasts and the transcript note. When this setting is off, the footer count shows 'pomodoro 3 of 4 · 12/25m'.",
 		},
 	},
 	off: (problems, path) => `Pomodoro is off: ${problems.join('; ')} (${path}).`,
-	notObject: 'the file must hold a JSON object',
+	notObject: 'the file must contain a JSON object',
 	notBoolean: (key) => `${key} must be a boolean`,
-	unreadable: (code) => `the file can't be read (${code})`,
-	notJson: "the file isn't valid JSON",
+	unreadable: (code) => `it cannot read the file (${code})`,
+	notJson: 'the JSON in the file is not correct',
 }
 
 const it: Messages = {
