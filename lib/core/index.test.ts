@@ -444,7 +444,7 @@ test('a break clears the check-in due', async () => {
 	expect(await pomodoro.toolResult(true)).toEqual({})
 })
 
-test("the check-in's summary is logged from the first reply that has one, until the turn ends", async () => {
+test("the check-in's summary is logged from the first reply that has one", async () => {
 	const w = world()
 	const pomodoro = start(w)
 	// No summary is awaited before the check-in.
@@ -460,13 +460,14 @@ test("the check-in's summary is logged from the first reply that has one, until 
 	expect(w.store.checkIns).toEqual([
 		{ at: T0 + 26 * MINUTE, repo: '/code/app', text: 'Pomodoro: on the goal.' },
 	])
+})
 
-	// A check-in in a turn that ends without its summary.
-	const next = world()
-	const ended = await checkedIn(next)
-	ended.turnEnded()
-	await ended.reply('Pomodoro: the next turn.')
-	expect(next.store.checkIns).toBeUndefined()
+test('a summary in a later turn is logged too', async () => {
+	const w = world()
+	const pomodoro = await checkedIn(w)
+	await pomodoro.reply('Done.')
+	await pomodoro.reply('Pomodoro: the next turn.')
+	expect(texts(w.store.checkIns)).toEqual(['Pomodoro: the next turn.'])
 })
 
 test('the summary is the first paragraph that starts with Pomodoro:, and nothing else is', async () => {

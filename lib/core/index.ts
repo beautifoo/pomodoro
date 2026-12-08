@@ -184,8 +184,6 @@ export type Instance = {
 	}>
 	// A finished response of the main loop, which may hold the summary.
 	reply: (text: string) => Promise<void>
-	// The end of the main loop's turn (in Pi, the run).
-	turnEnded: () => void
 	// What /pomodoro prints for `args`.
 	command: (args: string) => Promise<string>
 }
@@ -356,10 +354,6 @@ export function createInstance(
 			const next = summed(state, text)
 			state = next.state
 			if (next.log !== undefined) await log(next.log).catch(() => {})
-		},
-		// No summary by the turn's end: the agent chose not to give one, or the turn was cut short.
-		turnEnded() {
-			state = { ...state, awaitingSummary: false }
 		},
 		async command(args) {
 			if (args.trim() === 'quiet') return toggleQuiet()
@@ -630,7 +624,7 @@ function noted(
 	}
 }
 
-// The summary can come in any response after the check-in, mid-task too, until the turn ends.
+// The summary can come in any response after the check-in, mid-task or in a later turn: the first one is logged.
 function summed(state: State, text: string): { state: State; log?: string } {
 	const found = state.awaitingSummary ? summary(text) : undefined
 	if (found === undefined) return { state }

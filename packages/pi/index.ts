@@ -182,11 +182,6 @@ export default async function (pi: ExtensionAPI) {
 		)
 	})
 
-	// Pi is done with the run, retries and compaction included (agent_end can come before them).
-	pi.on('agent_settled', () => {
-		instance?.turnEnded()
-	})
-
 	// Pi runs it at once, mid-run too.
 	const { name, description } = command(language)
 	pi.registerCommand(name, {

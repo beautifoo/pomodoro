@@ -42,7 +42,6 @@ const world = (
 	on('session.repo', () => ({
 		value: { root: '/code/app', remote: null, internal: false, name: null },
 	}))
-	on('turn.complete', (_, e) => ({ text: e.answer }))
 	// The model: its next response, which `respond` sets.
 	let reply = { answer: '', tools: [] as string[] }
 	on('turn.step', async function* (_, e) {
@@ -146,21 +145,6 @@ const checked = async ($: Engine, agentId?: string) => {
 		'[Pomodoro] The user has been working',
 	)
 }
-
-// The end of the main loop's turn, answered or interrupted, or of a subagent's run with `agentId`.
-const endTurn = (
-	$: Engine,
-	reason: 'answer' | 'aborted' = 'answer',
-	agentId?: string,
-) =>
-	$.turn.complete({
-		answer: '',
-		durationMs: 1,
-		isAborted: reason === 'aborted',
-		turnId: 't',
-		reason,
-		agentId,
-	})
 
 // What /pomodoro prints for `args`.
 const pomodoro = async ($: Engine, args: string) =>
@@ -404,37 +388,13 @@ test(
 	},
 )
 
-// Neither a subagent's summary is logged, nor does the end of the subagent's run end the wait; the main loop's, given
-// mid-task beside a tool call, is.
+// A subagent's summary isn't logged; the main loop's, given mid-task beside a tool call, is.
 test("the check-in's summary is logged from the main loop's reply, not a subagent's", async ($, on) => {
 	const { store, respond } = await due($, on)
 	await checked($)
 	await respond($, 'Pomodoro: the subagent.', [], 'a1')
-	await endTurn($, 'answer', 'a1')
 	await respond($, 'Wrote step2.\n\nPomodoro: on the goal.', ['Write'])
 	expect(texts(store.checkIns)).toEqual(['Pomodoro: on the goal.'])
-})
-
-// The check-in, a reply without the summary, the turn's end, then a summary in the next turn: what was logged.
-const endedWithout = async (
-	$: Engine,
-	on: On,
-	reason: 'answer' | 'aborted',
-) => {
-	const { store, respond } = await due($, on)
-	await checked($)
-	await respond($, 'Done.')
-	await endTurn($, reason)
-	await respond($, 'Pomodoro: the next turn.')
-	return store.checkIns
-}
-
-test("a turn answered without the summary logs nothing, and the next turn's isn't taken for it", async ($, on) => {
-	expect(await endedWithout($, on, 'answer')).toBe(undefined)
-})
-
-test("a turn cut short without the summary logs nothing, and the next turn's isn't taken for it", async ($, on) => {
-	expect(await endedWithout($, on, 'aborted')).toBe(undefined)
 })
 
 test("the main loop's tool calls don't hold off a break", async ($, on) => {

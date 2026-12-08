@@ -72,7 +72,7 @@ A note on a tool result of the main loop that a pomodoro is up, asking the agent
 _Avoid_: reminder, rabbit-hole check
 
 **Summary**:
-The paragraph starting "Pomodoro:" that the agent may write after a check-in, until its turn ends.
+The paragraph starting "Pomodoro:" that the agent may write after a check-in; the first one is logged.
 
 **Log**:
 The summaries of the last 14 days, with their time and repository; `/pomodoro today` lists today's in the session's repository.

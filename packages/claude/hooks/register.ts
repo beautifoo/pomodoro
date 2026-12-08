@@ -148,13 +148,6 @@ export const register: Register = (on, options) => {
 		return response
 	})
 
-	// The main loop's turn ended, answered or cut short.
-	on('turn.complete', async (_, e, next) => {
-		const ended = await next(e)
-		if (e.agentId === undefined) instance?.turnEnded()
-		return ended
-	})
-
 	on('command.run', { command: COMMAND_NAME }, async (_, e) => ({
 		text: (await instance?.command(e.args)) ?? '',
 	}))
