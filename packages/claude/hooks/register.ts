@@ -34,7 +34,6 @@ function host($: EngineInterface): Host {
 		save: (key, value) => $.store.set(key, value),
 		run: async (argv, timeoutMs) =>
 			(await $.process.run(argv, { cwd: '/', timeoutMs })).stdout,
-		repo: async () => (await $.session.repo())?.root ?? null,
 		// The count is a mode label in the prompt footer. The status line, which Claude Code marks ⚠, only says a break
 		// is due.
 		show: (label, warning) => {
@@ -113,17 +112,15 @@ export const register: Register = (on, options) => {
 
 	// A prompt the person entered is their own input too; one from /loop, a schedule, a notification or a peer isn't.
 	on('prompt.submit', async (_, e, next) => {
-		await instance?.activity(true, e.origin.kind === 'composer')
+		if (e.origin.kind === 'composer') await instance?.prompt()
 		return next(e)
 	})
 
-	// A tool call counts as the main loop's activity as it starts and as it ends, not while it waits. The check-in rides a
-	// tool result of the main loop: Claude reads it mid-turn, the person doesn't, and it never waits in an idle session.
+	// The check-in rides a tool result of the main loop: Claude reads it mid-turn, the person doesn't, and it never waits in
+	// an idle session.
 	on('tool.call', async ($, e, next) => {
 		const isMain = e.agentId === undefined
-		await instance?.activity(isMain)
 		const ran = await next(e)
-		await instance?.activity(isMain)
 		if (ran.deny !== undefined) return ran
 		const { checkIn, notice } = (await instance?.toolResult(isMain)) ?? {}
 		if (checkIn === undefined || notice === undefined) return ran
@@ -135,12 +132,10 @@ export const register: Register = (on, options) => {
 		return { ...ran, context: [...(ran.context ?? []), checkIn] }
 	})
 
-	// A response, which is activity; the main loop's may hold the summary.
+	// A response of the main loop, which may hold the summary.
 	on('turn.step', async function* (_, e, next) {
 		const response = yield* next(e)
-		const isMain = e.agentId === undefined
-		await instance?.activity(isMain)
-		if (isMain) await instance?.reply(response.answer)
+		if (e.agentId === undefined) await instance?.reply(response.answer)
 		return response
 	})
 

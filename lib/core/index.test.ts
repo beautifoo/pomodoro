@@ -51,33 +51,33 @@ test("plugin.json's titles and descriptions are the English ones", () => {
 test.each([
 	[
 		'en',
-		"Shows today's pomodoros and check-ins in this repository, or turns quiet on or off to hold the alerts during a meeting.",
+		"Shows today's pomodoros and check-ins, or turns quiet on or off to hold the alerts during a meeting.",
 	],
 	[
 		'it',
-		'Mostra i pomodori e i check-in di oggi in questo repository, o attiva e disattiva il silenzio per sospendere gli avvisi durante una riunione.',
+		'Mostra i pomodori e i check-in di oggi, o attiva e disattiva il silenzio per sospendere gli avvisi durante una riunione.',
 	],
 	[
 		'de',
-		'Zeigt die heutigen Pomodoros und Check-ins in diesem Repository oder schaltet die Benachrichtigungen während eines Meetings stumm und wieder an.',
+		'Zeigt die heutigen Pomodoros und Check-ins oder schaltet die Benachrichtigungen während eines Meetings stumm und wieder an.',
 	],
 	[
 		'fr',
-		'Affiche les pomodoros et check-ins du jour dans ce dépôt, ou active et désactive le mode silencieux pour suspendre les alertes pendant une réunion.',
+		'Affiche les pomodoros et check-ins du jour, ou active et désactive le mode silencieux pour suspendre les alertes pendant une réunion.',
 	],
 	[
 		'es',
-		'Muestra los pomodoros y check-ins de hoy en este repositorio, o activa y desactiva el modo silencio para pausar las alertas durante una reunión.',
+		'Muestra los pomodoros y check-ins de hoy, o activa y desactiva el modo silencio para pausar las alertas durante una reunión.',
 	],
 	[
 		'pt',
-		'Mostra os pomodoros e check-ins de hoje neste repositório, ou liga e desliga o modo silêncio para pausar os alertas durante uma reunião.',
+		'Mostra os pomodoros e check-ins de hoje, ou liga e desliga o modo silêncio para pausar os alertas durante uma reunião.',
 	],
 	[
 		'ru',
-		'Показывает сегодняшние помидоры и сводки в этом репозитории или включает и выключает тихий режим, чтобы уведомления не мешали во время встречи.',
+		'Показывает сегодняшние помидоры и сводки или включает и выключает тихий режим, чтобы уведомления не мешали во время встречи.',
 	],
-	['zh', '显示此仓库今天的番茄钟和小结，或开关静音，在会议期间暂停提醒。'],
+	['zh', '显示今天的番茄钟和小结，或开关静音，在会议期间暂停提醒。'],
 ] as const)('/pomodoro is described in %p', (language, description) => {
 	expect(command(language)).toEqual({ name: 'pomodoro', description })
 })
@@ -113,7 +113,7 @@ test('settingsFrom names every value of the wrong kind, takes an empty one as le
 type Pending = { at: number; every?: number; fn: () => void }
 
 // An agent in memory: a clock at T0, the store (open to the test, which ages it to stand for a stretch with no tick),
-// ioreg reporting `idle(now)` (null: no ioreg) and whether the screen is `locked(now)`, a repository at /code/app, the
+// ioreg reporting `idle(now)` (null: no ioreg) and whether the screen is `locked(now)`, the
 // agent's own alert, and what the host was asked to do.
 function world({
 	idle = () => 0,
@@ -153,7 +153,6 @@ function world({
 				return `  |   "IOConsoleLocked" = ${locked(now) ? 'Yes' : 'No'}\n`
 			return `    |   "HIDIdleTime" = ${ms * 1e6}\n`
 		},
-		repo: async () => '/code/app',
 		show: (label, warning) => {
 			shows.push({ label, warning })
 		},
@@ -358,15 +357,12 @@ test('stop cancels the clock, and no tick runs after it', async () => {
 	expect(early.pending()).toBe(0)
 })
 
-test("over SSH ioreg never runs: the person's prompts stand in, and 3 minutes without one is a break, 2 is not, while the main agent works too", async () => {
+test("over SSH ioreg never runs: the person's prompts stand in, and 3 minutes without one is a break, 2 is not", async () => {
 	const w = world()
 	const pomodoro = start(w, {}, { remote: true })
 	await w.settle()
-	await pomodoro.activity(true, true)
-	for (let i = 0; i < 6; i++) {
-		await w.advance(30_000)
-		await pomodoro.activity(true)
-	}
+	await pomodoro.prompt()
+	await w.advance(3 * MINUTE)
 	expect(w.runs).toEqual([])
 	// No prompt before the first tick: nothing to say the person was there, nor how long they were away. Each label once,
 	// as it changed.
@@ -446,7 +442,7 @@ test("the check-in's summary is logged from the first reply that has one", async
 	expect(await pomodoro.toolResult(true)).toEqual({})
 	await pomodoro.reply('Pomodoro: after another tool result.')
 	expect(w.store.checkIns).toEqual([
-		{ at: T0 + 26 * MINUTE, repo: '/code/app', text: 'Pomodoro: on the goal.' },
+		{ at: T0 + 26 * MINUTE, text: 'Pomodoro: on the goal.' },
 	])
 })
 
@@ -488,8 +484,8 @@ test("check-ins older than 14 days are dropped, and /pomodoro today lists only t
 	const w = world({
 		seed: {
 			checkIns: [
-				{ at: T0 - 14 * DAY, repo: '/code/app', text: 'Old.' },
-				{ at: T0 - 2 * DAY, repo: null, text: 'Two days ago.' },
+				{ at: T0 - 14 * DAY, text: 'Old.' },
+				{ at: T0 - 2 * DAY, text: 'Two days ago.' },
 			],
 		},
 	})
@@ -508,14 +504,13 @@ test('/pomodoro today with nothing yet', async () => {
 		expect(await pomodoro.command(args)).toBe('Today: no pomodoros yet.')
 })
 
-test("/pomodoro lists this repository's check-ins of today under the day's count", async () => {
+test("/pomodoro lists today's check-ins under the day's count", async () => {
 	const w = world()
 	const pomodoro = start(w)
 	w.store.checkIns = [
-		{ at: T0 - 2 * DAY, repo: '/code/app', text: 'Two days ago.' },
-		{ at: T0, repo: '/code/app', text: 'Pomodoro: on the goal.' },
-		{ at: T0 + 1, repo: '/code/app', text: 'Line one.\nLine two.' },
-		{ at: T0 + 2, repo: null, text: 'In no repository.' },
+		{ at: T0 - 2 * DAY, text: 'Two days ago.' },
+		{ at: T0, text: 'Pomodoro: on the goal.' },
+		{ at: T0 + 1, text: 'Line one.\nLine two.' },
 	]
 	for (const args of ['', ' today '])
 		expect(await pomodoro.command(args)).toMatch(
@@ -588,69 +583,6 @@ test('a pomodoro cut short by a break is not in the tally', async () => {
 	const pomodoro = start(w)
 	await w.set(nine(30))
 	expect(await pomodoro.command('today')).toBe('Today: no pomodoros yet.')
-})
-
-// Each counts for the repository of the session with the latest activity when it ended.
-test("/pomodoro today counts only this repository's, and lists only its summaries", async () => {
-	// In use for 26 minutes in app, away for 4, then in use for 31 in web: the stretch under way is past 30 minutes, so
-	// it counts as late.
-	const w = worldAt(NINE, {
-		idle: inputs([
-			...steady(nine(0), nine(26)),
-			...steady(nine(30) + 10_000, nine(62)),
-		]),
-		seed: {
-			checkIns: [
-				{ at: nine(26), repo: '/code/app', text: 'Pomodoro: in app.' },
-				{ at: nine(51), repo: '/code/web', text: 'Pomodoro: in web.' },
-			],
-		},
-	})
-	const app = start(w)
-	// Another session of the agent, in another repository, on the same store.
-	const web = createInstance(
-		{ ...w.host, repo: async () => '/code/web' },
-		{ settings: DEFAULTS, remote: false, language: 'en' },
-	)
-	web.start()
-	await w.settle()
-	await app.activity(true)
-	await w.set(nine(31))
-	await web.activity(true)
-	await w.set(nine(62))
-	expect(await app.command('today')).toBe(
-		'Today: 🍅 1 pomodoro (yesterday 0), 0 long breaks, 0 late breaks, longest 26m\n09:26  Pomodoro: in app.',
-	)
-	expect(await web.command('today')).toBe(
-		'Today: 🍅 1 pomodoro (yesterday 0), 0 long breaks, 1 late break, longest 31m\n09:51  Pomodoro: in web.',
-	)
-})
-
-// A stretch ends when the person leaves: the agent's work in another repository during the break doesn't take it.
-test('a stretch and the break after it count for the repository in use before the break', async () => {
-	// In use in app for 75 minutes, away for 20 while the agent works in web, and in use again.
-	const w = worldAt(NINE, {
-		idle: inputs([
-			...steady(nine(0), nine(75)),
-			...steady(nine(95) + 10_000, nine(97)),
-		]),
-	})
-	const app = start(w)
-	const web = createInstance(
-		{ ...w.host, repo: async () => '/code/web' },
-		{ settings: DEFAULTS, remote: false, language: 'en' },
-	)
-	web.start()
-	await w.settle()
-	await app.activity(true)
-	await w.set(nine(85))
-	expect(w.label()).toBe('🍅 on a break')
-	await web.activity(true)
-	await w.set(nine(97))
-	expect(await app.command('today')).toBe(
-		'Today: 🍅 1 pomodoro (yesterday 0), 1 long break, 1 late break, longest 75m',
-	)
-	expect(await web.command('today')).toBe('Today: no pomodoros yet.')
 })
 
 test("the night before the first pomodoro is no long break, and its stretch not the day's longest", async () => {
@@ -728,15 +660,14 @@ test('two sessions add each pomodoro and each break to the tally once', async ()
 	const sessions = [start(w), start(w)]
 	await w.set(nine(55))
 	expect(w.store.tally).toEqual([
-		{ at: nine(25), repo: '/code/app', kind: 'pomodoro' },
+		{ at: nine(25), kind: 'pomodoro' },
 		{
 			at: nine(29) + 10_000,
-			repo: '/code/app',
 			kind: 'break',
 			ms: 4 * MINUTE + 10_000,
 			runMs: 25 * MINUTE,
 		},
-		{ at: nine(54) + 10_000, repo: '/code/app', kind: 'pomodoro' },
+		{ at: nine(54) + 10_000, kind: 'pomodoro' },
 	] satisfies TallyEntry[])
 	for (const pomodoro of sessions)
 		expect(await pomodoro.command('today')).toBe(
@@ -744,12 +675,8 @@ test('two sessions add each pomodoro and each break to the tally once', async ()
 		)
 })
 
-test("yesterday's count is this repository's, and the tally keeps 14 days", async () => {
-	const pomodoroAt = (at: number, repo = '/code/app'): TallyEntry => ({
-		at,
-		repo,
-		kind: 'pomodoro',
-	})
+test("yesterday's count, and the tally keeps 14 days", async () => {
+	const pomodoroAt = (at: number): TallyEntry => ({ at, kind: 'pomodoro' })
 	const w = worldAt(NINE, {
 		seed: {
 			tally: [
@@ -757,7 +684,6 @@ test("yesterday's count is this repository's, and the tally keeps 14 days", asyn
 				pomodoroAt(NINE - 2 * DAY),
 				pomodoroAt(NINE - DAY),
 				pomodoroAt(NINE - DAY + 25 * MINUTE),
-				pomodoroAt(NINE - DAY, '/code/web'),
 			],
 		},
 	})
@@ -770,7 +696,6 @@ test("yesterday's count is this repository's, and the tally keeps 14 days", asyn
 		NINE - 2 * DAY,
 		NINE - DAY,
 		NINE - DAY + 25 * MINUTE,
-		NINE - DAY,
 		nine(25),
 	])
 })
@@ -1012,7 +937,7 @@ test('without ioreg, a break is a break from every session', async () => {
 	expect(w.label()).toBe('🍅 1 of 4 · 20/25m')
 
 	for (let i = 0; i < 5; i++) {
-		await pomodoro.activity(true, true)
+		await pomodoro.prompt()
 		await w.advance(MINUTE)
 	}
 	expect(w.notified.length).toBe(1)
@@ -1067,8 +992,8 @@ test('unlocking the screen ends the break', async () => {
 	expect(w.label()).toBe('🍅 1 of 4 · 0/25m')
 })
 
-// Under the lock screen the main agent may still work, and keys (a fumbled password, a jiggler) still reach ioreg.
-test("while the screen is locked, neither input nor the main agent's work holds off a break or ends one", async () => {
+// Keys still reach ioreg under the lock screen: a fumbled password, a jiggler.
+test("while the screen is locked, input under it doesn't end a break", async () => {
 	const w = world({
 		idle: inputs([
 			...steady(T0, T0 + 10 * MINUTE),
@@ -1076,25 +1001,10 @@ test("while the screen is locked, neither input nor the main agent's work holds 
 		]),
 		locked: (now) => now >= T0 + 10 * MINUTE && now < T0 + 15 * MINUTE,
 	})
-	const pomodoro = start(w)
-	// Until just before the unlock.
-	for (let at = T0 + 10 * MINUTE; at < T0 + 15 * MINUTE; at += 30_000) {
-		await w.set(at)
-		await pomodoro.activity(true)
-	}
+	start(w)
+	// Just before the unlock.
+	await w.set(T0 + 14 * MINUTE + 50_000)
 	expect(w.label()).toBe('🍅 on a break')
-})
-
-test("a check-in due before the Mac slept isn't sent after it wakes", async () => {
-	const w = world()
-	const pomodoro = start(w)
-	await w.set(T0 + 26 * MINUTE)
-	expect(w.shows.at(-1)?.warning).toBe('🍅 26m, time for a break')
-	// Asleep for an hour, and the keyboard in use on waking: a tool call comes before the clock's tick.
-	w.sleep(60 * MINUTE)
-	await pomodoro.activity(true)
-	expect(await pomodoro.toolResult(true)).toEqual({})
-	expect(w.label()).toBe('🍅 1 of 4 · 0/25m')
 })
 
 test("a tool result right after waking doesn't send the check-in due before the sleep", async () => {
@@ -1103,86 +1013,6 @@ test("a tool result right after waking doesn't send the check-in due before the 
 	await w.set(T0 + 26 * MINUTE)
 	w.sleep(60 * MINUTE)
 	expect(await pomodoro.toolResult(true)).toEqual({})
-})
-
-test('a break taken while the main agent works counts, though the agent is still at it', async () => {
-	// In use to 10 minutes in, away while the main agent works to 20, and back at 15.
-	const w = world({
-		idle: inputs([
-			...steady(T0, T0 + 10 * MINUTE),
-			...steady(T0 + 15 * MINUTE, T0 + 17 * MINUTE),
-		]),
-	})
-	const pomodoro = start(w)
-	for (let at = T0 + 10 * MINUTE; at <= T0 + 20 * MINUTE; at += 30_000) {
-		await w.set(at)
-		await pomodoro.activity(true)
-	}
-	// The stretch after the break began at the return.
-	expect((w.store.timer as Timer).blockStart).toBe(T0 + 15 * MINUTE)
-})
-
-test("a subagent's work doesn't take the repository the tally credits", async () => {
-	// In use in app for 30 minutes, while a subagent works in web.
-	const w = worldAt(NINE, { idle: inputs(steady(nine(0), nine(30))) })
-	const app = start(w)
-	const web = createInstance(
-		{ ...w.host, repo: async () => '/code/web' },
-		{ settings: DEFAULTS, remote: false, language: 'en' },
-	)
-	web.start()
-	await w.settle()
-	await app.activity(true)
-	await w.set(nine(10))
-	await web.activity(false)
-	await w.set(nine(30))
-	expect(await web.command('today')).toBe('Today: no pomodoros yet.')
-})
-
-test("over SSH the main agent's work alone never ends a break", async () => {
-	const w = world()
-	const pomodoro = start(w, {}, { remote: true })
-	for (let i = 0; i < 6; i++) {
-		await w.advance(30_000)
-		await pomodoro.activity(true)
-	}
-	expect(w.label()).toBe('🍅 on a break')
-})
-
-test('3 minutes without input from the person is a break, while the main agent works too', async () => {
-	const w = world({ idle: inputs(steady(T0, T0 + 10 * MINUTE)) })
-	const pomodoro = start(w)
-	for (
-		let at = T0 + 10 * MINUTE;
-		at <= T0 + 12 * MINUTE + 59_000;
-		at += 59_000
-	) {
-		await w.set(at)
-		await pomodoro.activity(true)
-	}
-	expect(w.label()).toBe('🍅 1 of 4 · 12/25m')
-	await w.set(T0 + 13 * MINUTE + 5_000)
-	expect(w.label()).toBe('🍅 on a break')
-})
-
-test("a break's length counts from the person's own last input", async () => {
-	// In use to 10 minutes in, away while the main agent works to 20, and back at 32: 22 minutes away.
-	const w = world({
-		idle: inputs([
-			...steady(T0, T0 + 10 * MINUTE),
-			...steady(T0 + 32 * MINUTE, T0 + 35 * MINUTE),
-		]),
-	})
-	const pomodoro = start(w)
-	for (let at = T0 + 11 * MINUTE; at <= T0 + 20 * MINUTE; at += MINUTE) {
-		await w.set(at)
-		await pomodoro.activity(true)
-	}
-	await w.set(T0 + 31 * MINUTE)
-	expect(w.label()).toBe('🍅 on a break')
-	expect((w.store.timer as Timer).breakStart).toBe(T0 + 10 * MINUTE)
-	await w.set(T0 + 33 * MINUTE)
-	expect(w.label()).toBe('🍅 1 of 4 · 1/25m')
 })
 
 // The first tick after a reload reads the input before it, a key 5 minutes ago too: the break goes on from when it began.
@@ -1224,21 +1054,14 @@ test('a lock of under 3 minutes is no break when the person is back right after 
 })
 
 test("a prompt is the person's own input: it ends a break", async () => {
-	// In use to 10 minutes in, then a prompt at 14 that ioreg doesn't see, and only the main agent after it.
+	// In use to 10 minutes in, then a prompt at 14 that ioreg doesn't see.
 	const w = world({ idle: inputs(steady(T0, T0 + 10 * MINUTE)) })
 	const pomodoro = start(w)
 	await w.set(T0 + 14 * MINUTE)
 	expect(w.label()).toBe('🍅 on a break')
 	expect((w.store.timer as Timer).breakStart).toBe(T0 + 10 * MINUTE)
-	await pomodoro.activity(true, true)
-	for (
-		let at = T0 + 14 * MINUTE + 30_000;
-		at <= T0 + 15 * MINUTE;
-		at += 30_000
-	) {
-		await w.set(at)
-		await pomodoro.activity(true)
-	}
+	await pomodoro.prompt()
+	await w.set(T0 + 15 * MINUTE)
 	// Back at the prompt.
 	expect(w.label()).toBe('🍅 1 of 4 · 1/25m')
 	expect((w.store.timer as Timer).lastInput).toBe(T0 + 14 * MINUTE)
@@ -1443,7 +1266,7 @@ test('a timer stored by 0.6 still loads', async () => {
 test('a break from 0 is a long one', () => {
 	const now = T0 + 20 * MINUTE
 	const { effects } = tick(
-		{ lastActivity: 0, awaitingSummary: false, lastInput: now - 10_000 },
+		{ awaitingSummary: false, lastInput: now - 10_000 },
 		{
 			now,
 			timer: {
@@ -1453,7 +1276,6 @@ test('a break from 0 is a long one', () => {
 				lastInput: 0,
 				breakStart: 0,
 			},
-			repo: null,
 			isLocked: false,
 		},
 		DEFAULTS,

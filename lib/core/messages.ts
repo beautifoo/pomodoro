@@ -54,7 +54,7 @@ const plural = (
 
 const en: Messages = {
 	description:
-		"Shows today's pomodoros and check-ins in this repository, or turns quiet on or off to hold the alerts during a meeting.",
+		"Shows today's pomodoros and check-ins, or turns quiet on or off to hold the alerts during a meeting.",
 	usage: 'Usage: /pomodoro [today|quiet]',
 	today: ({ mark, pomodoros, yesterday, longBreaks, late, longest }) =>
 		`Today: ${mark}${plural('en', pomodoros, { one: 'pomodoro', other: 'pomodoros' })} (yesterday ${yesterday}), ${plural('en', longBreaks, { one: 'long break', other: 'long breaks' })}, ${plural('en', late, { one: 'late break', other: 'late breaks' })}, longest ${longest}m`,
@@ -93,7 +93,7 @@ const en: Messages = {
 
 const it: Messages = {
 	description:
-		'Mostra i pomodori e i check-in di oggi in questo repository, o attiva e disattiva il silenzio per sospendere gli avvisi durante una riunione.',
+		'Mostra i pomodori e i check-in di oggi, o attiva e disattiva il silenzio per sospendere gli avvisi durante una riunione.',
 	usage: 'Uso: /pomodoro [today|quiet]',
 	today: ({ mark, pomodoros, yesterday, longBreaks, late, longest }) =>
 		`Oggi: ${mark}${plural('it', pomodoros, { one: 'pomodoro', other: 'pomodori' })} (ieri ${yesterday}), ${plural('it', longBreaks, { one: 'pausa lunga', other: 'pause lunghe' })}, ${plural('it', late, { one: 'pausa in ritardo', other: 'pause in ritardo' })}, massimo senza pausa ${longest} min`,
@@ -133,7 +133,7 @@ const it: Messages = {
 
 const de: Messages = {
 	description:
-		'Zeigt die heutigen Pomodoros und Check-ins in diesem Repository oder schaltet die Benachrichtigungen während eines Meetings stumm und wieder an.',
+		'Zeigt die heutigen Pomodoros und Check-ins oder schaltet die Benachrichtigungen während eines Meetings stumm und wieder an.',
 	usage: 'Verwendung: /pomodoro [today|quiet]',
 	today: ({ mark, pomodoros, yesterday, longBreaks, late, longest }) =>
 		`Heute: ${mark}${plural('de', pomodoros, { one: 'Pomodoro', other: 'Pomodoros' })} (gestern ${yesterday}), ${plural('de', longBreaks, { one: 'lange Pause', other: 'lange Pausen' })}, ${plural('de', late, { one: 'späte Pause', other: 'späte Pausen' })}, am längsten ohne Pause ${longest} min`,
@@ -173,7 +173,7 @@ const de: Messages = {
 
 const fr: Messages = {
 	description:
-		'Affiche les pomodoros et check-ins du jour dans ce dépôt, ou active et désactive le mode silencieux pour suspendre les alertes pendant une réunion.',
+		'Affiche les pomodoros et check-ins du jour, ou active et désactive le mode silencieux pour suspendre les alertes pendant une réunion.',
 	usage: 'Utilisation : /pomodoro [today|quiet]',
 	today: ({ mark, pomodoros, yesterday, longBreaks, late, longest }) =>
 		`Aujourd'hui : ${mark}${plural('fr', pomodoros, { one: 'pomodoro', other: 'pomodoros' })} (hier ${yesterday}), ${plural('fr', longBreaks, { one: 'longue pause', other: 'longues pauses' })}, ${plural('fr', late, { one: 'pause tardive', other: 'pauses tardives' })}, record sans pause ${longest} min`,
@@ -213,7 +213,7 @@ const fr: Messages = {
 
 const es: Messages = {
 	description:
-		'Muestra los pomodoros y check-ins de hoy en este repositorio, o activa y desactiva el modo silencio para pausar las alertas durante una reunión.',
+		'Muestra los pomodoros y check-ins de hoy, o activa y desactiva el modo silencio para pausar las alertas durante una reunión.',
 	usage: 'Uso: /pomodoro [today|quiet]',
 	today: ({ mark, pomodoros, yesterday, longBreaks, late, longest }) =>
 		`Hoy: ${mark}${plural('es', pomodoros, { one: 'pomodoro', other: 'pomodoros' })} (ayer ${yesterday}), ${plural('es', longBreaks, { one: 'descanso largo', other: 'descansos largos' })}, ${plural('es', late, { one: 'descanso tardío', other: 'descansos tardíos' })}, máximo sin descanso ${longest} min`,
@@ -255,7 +255,7 @@ const es: Messages = {
 // do.
 const pt: Messages = {
 	description:
-		'Mostra os pomodoros e check-ins de hoje neste repositório, ou liga e desliga o modo silêncio para pausar os alertas durante uma reunião.',
+		'Mostra os pomodoros e check-ins de hoje, ou liga e desliga o modo silêncio para pausar os alertas durante uma reunião.',
 	usage: 'Uso: /pomodoro [today|quiet]',
 	today: ({ mark, pomodoros, yesterday, longBreaks, late, longest }) =>
 		`Hoje: ${mark}${plural('pt-PT', pomodoros, { one: 'pomodoro', other: 'pomodoros' })} (ontem ${yesterday}), ${plural('pt-PT', longBreaks, { one: 'pausa longa', other: 'pausas longas' })}, ${plural('pt-PT', late, { one: 'pausa tardia', other: 'pausas tardias' })}, máximo sem pausa ${longest} min`,
@@ -304,7 +304,7 @@ const ruMinutes = (minutes: number) =>
 
 const ru: Messages = {
 	description:
-		'Показывает сегодняшние помидоры и сводки в этом репозитории или включает и выключает тихий режим, чтобы уведомления не мешали во время встречи.',
+		'Показывает сегодняшние помидоры и сводки или включает и выключает тихий режим, чтобы уведомления не мешали во время встречи.',
 	usage: 'Использование: /pomodoro [today|quiet]',
 	today: ({ mark, pomodoros, yesterday, longBreaks, late, longest }) =>
 		`Сегодня: ${mark}${plural('ru', pomodoros, { one: 'помидор', few: 'помидора', many: 'помидоров', other: 'помидора' })} (вчера ${yesterday}), ${plural('ru', longBreaks, { one: 'длинный перерыв', few: 'длинных перерыва', many: 'длинных перерывов', other: 'длинного перерыва' })}, ${plural('ru', late, { one: 'поздний перерыв', few: 'поздних перерыва', many: 'поздних перерывов', other: 'позднего перерыва' })}, максимум без перерыва ${longest} мин`,
@@ -344,7 +344,7 @@ const ru: Messages = {
 
 // Simplified Chinese: no plural, and no space between a number and its unit.
 const zh: Messages = {
-	description: '显示此仓库今天的番茄钟和小结，或开关静音，在会议期间暂停提醒。',
+	description: '显示今天的番茄钟和小结，或开关静音，在会议期间暂停提醒。',
 	usage: '用法：/pomodoro [today|quiet]',
 	today: ({ mark, pomodoros, yesterday, longBreaks, late, longest }) =>
 		`今天：${mark}${pomodoros}个番茄钟（昨天${yesterday}个），${longBreaks}次长休息，推迟${late}次休息，最长连续${longest}分钟`,

@@ -4,8 +4,7 @@
 // Shared by every open session through the agent's store: one pomodoro per person, not per session. `blockStart` is when
 // the stretch of work since the last break began, `done` the pomodoros of the set before it, `lastInput` the person's
 // own (while quiet, the person is there until a tick sees the screen locked),
-// `breakStart` when the break under way began, `quietAt` when /pomodoro quiet was turned on, while it's on. `repo` is the
-// repository the tally credits, that of the ticking session with the latest activity, at `repoAt`; `counted` the
+// `breakStart` when the break under way began, `quietAt` when /pomodoro quiet was turned on, while it's on; `counted` the
 // pomodoros of this stretch already in the tally.
 export interface Timer {
 	blockStart?: number
@@ -15,8 +14,6 @@ export interface Timer {
 	lastInput?: number
 	breakStart?: number
 	quietAt?: number
-	repo?: string | null
-	repoAt?: number
 	counted?: number
 }
 
@@ -29,8 +26,8 @@ interface Seen {
 	lastInput: number
 }
 
-// A break, under way or begun at the person's last input. The stretch before it, the set, the last alert, the credit
-// and the tally's count are kept for the return, which may find it was none; quiet isn't.
+// A break, under way or begun at the person's last input. The stretch before it, the set, the last alert and the tally's
+// count are kept for the return, which may find it was none; quiet isn't.
 export const onBreak = (
 	timer: Timer,
 	{ now, lastInput }: Seen,
@@ -42,8 +39,6 @@ export const onBreak = (
 	lastInput,
 	breakStart: timer.breakStart ?? lastInput,
 	quietAt: undefined,
-	repo: timer.repo ?? null,
-	repoAt: timer.repoAt,
 	counted: timer.counted ?? 0,
 })
 
@@ -69,22 +64,8 @@ export const working = (
 	lastInput,
 	breakStart: undefined,
 	quietAt: quiet ? timer.quietAt : undefined,
-	repo: timer.repo ?? null,
-	repoAt: timer.repoAt,
 	counted,
 })
-
-// The tally credits the repository of the ticking session with the latest activity: this one's, once its `activity` is
-// newer than the credit's, or there's none. Not during a break: the stretch before it, and the break, count for the
-// repository in use when the person left.
-export const credited = (
-	timer: Timer,
-	activity: number,
-	repo: string | null,
-): Timer =>
-	timer.breakStart == null && activity > (timer.repoAt ?? -1)
-		? { ...timer, repo, repoAt: activity }
-		: timer
 
 // /pomodoro quiet, on or off. Off, it forgets the last alert, so a break due alerts at once, even within 5 minutes of it.
 export const quietToggled = (timer: Timer, now: number): Timer =>

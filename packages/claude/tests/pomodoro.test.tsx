@@ -6,7 +6,7 @@ const T0 = 1_700_000_000_000
 const MIN = 60_000
 
 // The engine beneath the mod: a clock, a store, ioreg reporting `idle(now)`, Claude Code's `language` setting (none by
-// default), the terminal's notification, a repository at /code/app, and recorders. `notified` holds every banner,
+// default), the terminal's notification, and recorders. `notified` holds every banner,
 // `labels` each count written for the prompt footer.
 const world = (
 	on: On,
@@ -39,9 +39,6 @@ const world = (
 		registered.push(e)
 		return { value: { command: e.name } }
 	})
-	on('session.repo', () => ({
-		value: { root: '/code/app', remote: null, internal: false, name: null },
-	}))
 	// The model: its next response, which `respond` sets.
 	let reply = { answer: '', tools: [] as string[] }
 	on('turn.step', async function* (_, e) {
@@ -235,7 +232,7 @@ test('/pomodoro is registered to run mid-turn', async ($, on) => {
 		{
 			name: 'pomodoro',
 			description:
-				"Shows today's pomodoros and check-ins in this repository, or turns quiet on or off to hold the alerts during a meeting.",
+				"Shows today's pomodoros and check-ins, or turns quiet on or off to hold the alerts during a meeting.",
 			argumentHint: 'today | quiet',
 			immediate: true,
 		},

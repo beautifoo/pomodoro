@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import fc from 'fast-check'
-import { credited, onBreak, quietToggled, type Timer, working } from './timer'
+import { onBreak, quietToggled, type Timer, working } from './timer'
 
 const T0 = 1_700_000_000_000
 const MINUTE = 60_000
@@ -14,8 +14,6 @@ const fields = {
 	lastInput: fc.nat(),
 	breakStart: fc.nat(),
 	quietAt: fc.nat(),
-	repo: fc.option(fc.string(), { nil: null }),
-	repoAt: fc.nat(),
 	counted: fc.nat({ max: 8 }),
 } as const satisfies { [K in keyof Required<Timer>]: fc.Arbitrary<Timer[K]> }
 // A timer as any version may have stored it, with some of its fields or none; and one with all of them.
@@ -41,8 +39,6 @@ const FIELDS = [
 	'done',
 	'lastInput',
 	'quietAt',
-	'repo',
-	'repoAt',
 	'seenAt',
 ]
 
@@ -57,7 +53,7 @@ test('a break ends quiet', () => {
 	expect(timer.quietAt).toBeUndefined()
 })
 
-test("a first break, with nothing stored, begins at the person's last input and credits no repository", () => {
+test("a first break, with nothing stored, begins at the person's last input", () => {
 	expect(onBreak({}, { now: T0 + 4 * MINUTE, lastInput: T0 })).toEqual({
 		blockStart: undefined,
 		done: undefined,
@@ -66,8 +62,6 @@ test("a first break, with nothing stored, begins at the person's last input and 
 		lastInput: T0,
 		breakStart: T0,
 		quietAt: undefined,
-		repo: null,
-		repoAt: undefined,
 		counted: 0,
 	})
 })
@@ -80,19 +74,14 @@ test('whatever the timer, a break ends quiet', () => {
 	)
 })
 
-test('whatever the timer, a break keeps the stretch, the set, the last alert, the credit and the tally', () => {
+test('whatever the timer, a break keeps the stretch, the set, the last alert and the tally', () => {
 	fc.assert(
 		fc.property(full, seen, (timer, tick) => {
-			const { blockStart, done, alertedAt, repo, repoAt, counted } = onBreak(
-				timer,
-				tick,
-			)
-			expect({ blockStart, done, alertedAt, repo, repoAt, counted }).toEqual({
+			const { blockStart, done, alertedAt, counted } = onBreak(timer, tick)
+			expect({ blockStart, done, alertedAt, counted }).toEqual({
 				blockStart: timer.blockStart,
 				done: timer.done,
 				alertedAt: timer.alertedAt,
-				repo: timer.repo,
-				repoAt: timer.repoAt,
 				counted: timer.counted,
 			})
 		}),
@@ -140,96 +129,11 @@ test('whatever the timer, a tick off a break clears the break under way', () => 
 	)
 })
 
-test('whatever the timer, a tick off a break keeps the credit', () => {
-	fc.assert(
-		fc.property(full, found, (timer, tick) => {
-			const { repo, repoAt } = working(timer, tick)
-			expect({ repo, repoAt }).toEqual({
-				repo: timer.repo,
-				repoAt: timer.repoAt,
-			})
-		}),
-	)
-})
-
 test('a tick off a break writes exactly the timer, less any field an older version left', () => {
 	fc.assert(
 		fc.property(stored, found, (timer, tick) => {
 			const older = { ...timer, checkInAt: T0, agentAt: T0 }
 			expect(Object.keys(working(older, tick)).sort()).toEqual(FIELDS)
-		}),
-	)
-})
-
-test('activity newer than the credit takes it for this repository', () => {
-	expect(credited({ repo: '/a', repoAt: T0 }, T0 + MINUTE, '/b')).toEqual({
-		repo: '/b',
-		repoAt: T0 + MINUTE,
-	})
-})
-
-test('during a break the credit stays with the repository in use when the person left', () => {
-	expect(
-		credited(
-			{ repo: '/a', repoAt: T0, breakStart: T0 + MINUTE },
-			T0 + 5 * MINUTE,
-			'/b',
-		),
-	).toEqual({ repo: '/a', repoAt: T0, breakStart: T0 + MINUTE })
-})
-
-// A timer stored off a break, with some of its fields or none.
-const offBreak = stored.map((timer) => ({ ...timer, breakStart: undefined }))
-
-test('whatever the activity, during a break the credit stays', () => {
-	fc.assert(
-		fc.property(full, fc.nat(), fields.repo, (timer, activity, repo) => {
-			expect(credited(timer, activity, repo)).toEqual(timer)
-		}),
-	)
-})
-
-test("activity at the credit's own time leaves it", () => {
-	expect(credited({ repo: '/a', repoAt: T0 }, T0, '/b')).toEqual({
-		repo: '/a',
-		repoAt: T0,
-	})
-})
-
-// Off a break, with a credit and activity up to its time, the bounds most often.
-const notNewer = full.chain((timer) =>
-	fc.tuple(
-		fc.constant({ ...timer, breakStart: undefined }),
-		fc.nat({ max: timer.repoAt }),
-	),
-)
-
-test('activity no newer than the credit leaves it', () => {
-	fc.assert(
-		fc.property(notNewer, fields.repo, ([timer, activity], repo) => {
-			expect(credited(timer, activity, repo)).toEqual(timer)
-		}),
-	)
-})
-
-test('newer activity off a break takes the credit for this repository and keeps the rest', () => {
-	fc.assert(
-		fc.property(offBreak, fc.nat(), fields.repo, (timer, activity, repo) => {
-			fc.pre(activity > (timer.repoAt ?? -1))
-			expect(credited(timer, activity, repo)).toEqual({
-				...timer,
-				repo,
-				repoAt: activity,
-			})
-		}),
-	)
-})
-
-test('crediting twice is the same as once', () => {
-	fc.assert(
-		fc.property(stored, fc.nat(), fields.repo, (timer, activity, repo) => {
-			const once = credited(timer, activity, repo)
-			expect(credited(once, activity, repo)).toEqual(once)
 		}),
 	)
 })

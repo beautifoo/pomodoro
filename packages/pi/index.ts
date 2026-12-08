@@ -1,5 +1,5 @@
 import { readFile, rename, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import {
 	type ExtensionAPI,
 	type ExtensionUIContext,
@@ -72,8 +72,8 @@ export default async function (pi: ExtensionAPI) {
 	// before any session starts.
 	const language = await languageOf(undefined, run)
 
-	// Pi's side of core, for a session in `cwd`; `ui` only in the terminal UI.
-	const host = (cwd: string, ui: ExtensionUIContext | undefined): Host => ({
+	// Pi's side of core; `ui` only in the terminal UI.
+	const host = (ui: ExtensionUIContext | undefined): Host => ({
 		now: async () => Date.now(),
 		every: (ms, fn) => {
 			const interval = setInterval(fn, ms)
@@ -83,17 +83,6 @@ export default async function (pi: ExtensionAPI) {
 			(await load(paths[key])) as Stored[typeof key] | undefined,
 		save: (key, value) => save(paths[key], value),
 		run,
-		// The main repository, from a worktree too, as Claude Code's session.repo() gives: the folder of its .git.
-		repo: async () => {
-			const { code, stdout } = await pi
-				.exec(
-					'git',
-					['rev-parse', '--path-format=absolute', '--git-common-dir'],
-					{ cwd, timeout: 5_000 },
-				)
-				.catch(() => ({ code: 1, stdout: '' }))
-			return code === 0 ? dirname(stdout.trim()) : null
-		},
 		// One status entry: the count, or that a break is due, in the theme's warning colour.
 		show: (label, warning) =>
 			ui?.setStatus(
@@ -123,7 +112,7 @@ export default async function (pi: ExtensionAPI) {
 		const kept = ctx.sessionManager
 			.getEntries()
 			.findLast((entry) => entry.type === 'custom' && entry.customType === KEPT)
-		instance = createInstance(host(ctx.cwd, isTui ? ctx.ui : undefined), {
+		instance = createInstance(host(isTui ? ctx.ui : undefined), {
 			settings,
 			remote: Boolean(process.env.SSH_CONNECTION),
 			language,
@@ -141,19 +130,13 @@ export default async function (pi: ExtensionAPI) {
 
 	// Input the person typed is their own input too; one an extension sent isn't.
 	pi.on('input', async (e) => {
-		await instance?.activity(true, e.source === 'interactive')
+		if (e.source === 'interactive') await instance?.prompt()
 	})
 
-	// A tool call counts as the agent's activity as it starts and as it ends, not while it waits; one another tool made
-	// doesn't.
-	pi.on('tool_call', async (e) => {
-		await instance?.activity(e.parentToolCallId === undefined)
-	})
-
-	// The check-in rides a tool result of the agent's own: it reads it mid-run, and it never waits in an idle session.
+	// The check-in rides a tool result of the agent's own, not one another tool made: it reads it mid-run, and it never
+	// waits in an idle session.
 	pi.on('tool_result', async (e, ctx) => {
 		const isMain = e.parentToolCallId === undefined
-		await instance?.activity(isMain)
 		const { checkIn, notice } = (await instance?.toolResult(isMain)) ?? {}
 		if (checkIn === undefined || notice === undefined) return
 		ctx.ui.notify(notice, 'info')
@@ -164,12 +147,11 @@ export default async function (pi: ExtensionAPI) {
 		}
 	})
 
-	// A response of the agent's, which is activity. One cut short (an error, Escape, the length limit) ends here too, with
-	// its partial text: it's not a reply, as a retry may finish it.
+	// A response of the agent's, which may hold the summary. One cut short (an error, Escape, the length limit) ends here
+	// too, with its partial text: it's not a reply, as a retry may finish it.
 	pi.on('message_end', async (e) => {
 		const { message } = e
 		if (!('role' in message) || message.role !== 'assistant') return
-		await instance?.activity(true)
 		if (!['stop', 'toolUse'].includes(message.stopReason)) return
 		await instance?.reply(
 			message.content

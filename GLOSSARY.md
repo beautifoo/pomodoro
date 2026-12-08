@@ -35,14 +35,14 @@ One look at the clock, the input idle time and the screen lock, every 10 seconds
 Keyboard or mouse input that macOS's idle time shows at a tick, a single key or a keep-awake app's jiggler too, or a prompt the person sends. Input under the lock screen doesn't count until a tick sees the screen unlocked.
 
 **Activity**:
-The main loop's prompt, reply, or tool call as it starts and as it ends. Only a prompt the person sends is them being there, as input; the rest neither holds off a break nor ends one, so a break can be taken while the agent works, and watching it work without input for 3 minutes is one too. It picks the repository the tally credits; a subagent's doesn't. Where there's no system idle time to read (Linux, Windows, SSH), the person's prompts are the only input.
+The main loop's prompt, reply, or tool call as it starts and as it ends. Only a prompt the person sends is them being there, as input; the rest neither holds off a break nor ends one, so a break can be taken while the agent works, and watching it work without input for 3 minutes is one too. Where there's no system idle time to read (Linux, Windows, SSH), the person's prompts are the only input.
 
 **Quiet**:
 What `/pomodoro quiet` turns on, for a meeting or a demo: the count goes on, but nothing asks for a break, and sitting still is never one. A lock or a gap long enough to make a break ends it, and so does the command again; otherwise it ends by itself a set after it began: 4 **Pomodoros** and the 3 short **Breaks** between, 109 minutes.
 _Avoid_: mute, meeting mode, do not disturb
 
 **Shared timer**:
-When the stretch since the last break began and the pomodoros of the set before it, the last tick, the last alert, the person's last input, the break under way, whether it's quiet, and the repository the tally credits, shared by every session of one agent.
+When the stretch since the last break began and the pomodoros of the set before it, the last tick, the last alert, the person's last input, the break under way, and whether it's quiet, shared by every session of one agent.
 
 ### Agents
 
@@ -72,10 +72,10 @@ _Avoid_: reminder, rabbit-hole check
 The paragraph starting "Pomodoro:" that the agent may write after a check-in; the first one is logged.
 
 **Log**:
-The summaries of the last 14 days, with their time and repository; `/pomodoro today` lists today's in the session's repository.
+The summaries of the last 14 days, with their time; `/pomodoro today` lists today's.
 
 **Tally**:
-The pomodoros and breaks of the last 14 days, each with the repository in use, that of the session with the latest activity; `/pomodoro today` counts today's in the session's repository, with the late breaks and the longest stretch.
+The person's pomodoros and breaks of the last 14 days, from every repository; `/pomodoro today` counts today's, with the late breaks and the longest stretch.
 
 ## Relationships
 

@@ -1,5 +1,5 @@
 import { type Language, messages } from './messages'
-import { credited, onBreak, quietToggled, type Timer, working } from './timer'
+import { onBreak, quietToggled, type Timer, working } from './timer'
 
 export type { Timer } from './timer'
 
@@ -9,19 +9,15 @@ export type { Timer } from './timer'
 // the instance does it.
 
 // The agent's summary at a check-in, kept for /pomodoro today.
-export type CheckIn = { at: number; repo: string | null; text: string }
-// The tally /pomodoro today counts, by repository: a pomodoro when its 25 minutes were up (0.7.0's also have `run`, the
-// start of its stretch, which nothing reads now); a break when the person came back, `ms` away after a stretch of
-// `runMs`.
+export interface CheckIn {
+	at: number
+	text: string
+}
+// The tally /pomodoro today counts: a pomodoro when its 25 minutes were up; a break when the person came back, `ms` away
+// after a stretch of `runMs`.
 export type TallyEntry =
-	| { at: number; repo: string | null; kind: 'pomodoro' }
-	| {
-			at: number
-			repo: string | null
-			kind: 'break'
-			ms: number
-			runMs: number
-	  }
+	| { at: number; kind: 'pomodoro' }
+	| { at: number; kind: 'break'; ms: number; runMs: number }
 // The Claude plugin's plugin.json declares the same defaults.
 export const DEFAULTS = { sound: true, emoji: true }
 export type Settings = Readonly<typeof DEFAULTS>
@@ -49,11 +45,10 @@ export function settingsFrom(
 	return problems.length > 0 ? { problems } : (settings as Settings)
 }
 
-// One session's own: the main loop's last activity; the person's last input (undefined: no idle time or prompt yet);
-// since when the screen is locked, from the first tick that saw it; the check-in now due, the last one sent, and whether
-// the summary it asked for is still to log.
-type State = {
-	lastActivity: number
+// One session's own: the person's last input (undefined: no idle time or prompt yet); since when the screen is locked,
+// from the first tick that saw it; the check-in now due, the last one sent, and whether the summary it asked for is still
+// to log.
+interface State {
 	lastInput?: number
 	lockedSince?: number
 	due?: { key: number; text: string }
@@ -61,12 +56,11 @@ type State = {
 	awaitingSummary: boolean
 }
 
-// A tick, with the stored timer, the session's repository, whether the screen is locked, and macOS's input idle time
-// (undefined: none, as off macOS or over SSH).
+// A tick, with the stored timer, whether the screen is locked, and macOS's input idle time (undefined: none, as off
+// macOS or over SSH).
 interface Tick {
 	now: number
 	timer: Timer
-	repo: string | null
 	isLocked: boolean
 	idleMs?: number
 }
@@ -94,7 +88,7 @@ const AWAY = 2 * MINUTE
 // How often the instance ticks: often enough that a break of just over 3 minutes doesn't fall between two ticks.
 const TICK = 10_000
 
-const initial: State = { lastActivity: 0, awaitingSummary: false }
+const initial: State = { awaitingSummary: false }
 
 // The command that prints macOS's input idle time (about 22 ms), and that time in its output (undefined: none, as off
 // macOS).
@@ -138,8 +132,6 @@ export interface Host {
 	save: <K extends keyof Stored>(key: K, value: Stored[K]) => Promise<void>
 	// A command's output; a rejection or '' when it can't run, which core takes the same.
 	run: (argv: readonly string[], timeoutMs?: number) => Promise<string>
-	// The root of the session's repository (null: none).
-	repo: () => Promise<string | null>
 	// The count, and the warning while a break is due.
 	show: (label: string, warning?: string) => void
 	// The agent's own alert.
@@ -148,8 +140,7 @@ export interface Host {
 	keep: (kept: Kept) => void
 }
 
-// The pomodoro whose check-in the session got. Only that: the wait for the summary ends with the turn, and a reload
-// comes between turns.
+// The pomodoro whose check-in the session got. A reload forgets a summary still awaited.
 export type Kept = number
 
 // One session's: each agent passes it the session's events.
@@ -159,9 +150,8 @@ export type Instance = {
 	stop: () => void
 	// One tick now, as the clock would.
 	tick: () => Promise<void>
-	// A prompt, a reply, or a tool call as it starts or ends; the main loop's picks the repository the tally credits. Only a
-	// prompt the person submitted is them being there: it's their own input.
-	activity: (isMain: boolean, byPerson?: boolean) => Promise<void>
+	// A prompt the person submitted: their own input. The agent's own work isn't the person there.
+	prompt: () => Promise<void>
 	// What goes with this tool result, if it's of the main loop: the check-in once a pomodoro is up, with the line that
 	// tells the person. Once per pomodoro, and none due before the Mac slept.
 	toolResult: (isMain: boolean) => Promise<{
@@ -222,7 +212,6 @@ export function createInstance(
 			{
 				now,
 				timer: (await host.load('timer')) ?? {},
-				repo: await host.repo().catch(() => null),
 				isLocked,
 				idleMs,
 			},
@@ -271,9 +260,8 @@ export function createInstance(
 
 	async function log(text: string) {
 		const at = await host.now()
-		const repo = await host.repo()
 		const checkIns = (await host.load('checkIns')) ?? []
-		await host.save('checkIns', logged(checkIns, { at, repo, text }))
+		await host.save('checkIns', logged(checkIns, { at, text }))
 	}
 
 	return {
@@ -289,12 +277,11 @@ export function createInstance(
 			cancelClock?.()
 		},
 		tick: runTick,
-		async activity(isMain, byPerson = false) {
+		async prompt() {
 			const now = await host.now()
-			// After a sleep the tick comes first, so a check-in due before it isn't sent.
+			// After a sleep the tick comes first, so it finds the break from the input before the sleep.
 			if (isTickBehind(now)) await runTick().catch(() => {})
-			// A subagent's work doesn't pick the repository the tally credits.
-			if (isMain) state = active(state, now, byPerson)
+			state = { ...state, lastInput: now }
 		},
 		async toolResult(isMain) {
 			// After a sleep the tick comes first, so a check-in due before it isn't sent.
@@ -323,7 +310,6 @@ export function createInstance(
 					log: (await host.load('checkIns')) ?? [],
 					timer: (await host.load('timer')) ?? {},
 					now: await host.now(),
-					repo: await host.repo().catch(() => null),
 				},
 				settings,
 				language,
@@ -346,21 +332,14 @@ const check = (minutes: number, isSetUp: boolean) =>
 const tomato = (settings: Settings, word = '') =>
 	settings.emoji ? '🍅 ' : word
 
-// The main loop's prompt, reply, or tool call as it starts or ends; the person's own for a prompt, which is their input.
-function active(state: State, now: number, byPerson: boolean): State {
-	return { ...state, lastActivity: now, ...(byPerson && { lastInput: now }) }
-}
-
 // Exported for its tests, which read the state an instance keeps to itself.
 export function tick(
 	previous: State,
-	{ now, timer: stored, repo: here, isLocked, idleMs }: Tick,
+	{ now, timer, isLocked, idleMs }: Tick,
 	settings: Settings,
 	language: Language,
 ): { state: State; effects: Effect[] } {
 	const text = messages[language]
-	// Only a ticking session takes the credit, so a `claude -p` run elsewhere takes none.
-	const timer = credited(stored, previous.lastActivity, here)
 	// The lock, kept from the first tick that saw it. Any input counts, a stray key or a jiggler's nudge too, but not under
 	// the lock screen (a fumbled password): the first tick that sees the screen unlocked reads the input of the return.
 	const lockedSince = isLocked ? (previous.lockedSince ?? now) : undefined
@@ -397,7 +376,6 @@ export function tick(
 		now - Math.min(lastInput, lockedSince ?? Number.POSITIVE_INFINITY)
 
 	// The break began at the person's last input.
-	const { repo = null } = timer
 	let inTally = timer.counted ?? 0
 	if (idle >= SHORT_BREAK)
 		return {
@@ -435,9 +413,9 @@ export function tick(
 			done = away >= LONG_BREAK ? 0 : done + upBefore
 			// Into the tally: the pomodoro if no tick saw it up (the lid closed right after it), and the break, unless it
 			// began before any input, which has no length to tell. None of the new stretch's is in yet.
-			entries.push(...pomodoros(blockStart, inTally, upBefore, repo))
+			entries.push(...pomodoros(blockStart, inTally, upBefore))
 			if (leftAt !== 0)
-				entries.push({ at: backAt, repo, kind: 'break', ms: away, runMs })
+				entries.push({ at: backAt, kind: 'break', ms: away, runMs })
 			blockStart = backAt
 			inTally = 0
 		}
@@ -447,7 +425,7 @@ export function tick(
 	// A pomodoro goes into the tally once the person's own input is 25 minutes in, by the first session to tick then: one
 	// up after they left is cut short by the break, as the set counts it.
 	const up = lastInput - blockStart >= POMODORO ? 1 : 0
-	entries.push(...pomodoros(blockStart, inTally, up, repo))
+	entries.push(...pomodoros(blockStart, inTally, up))
 	// Once a pomodoro is up, a break is due, except while quiet: then the count goes on, but nothing asks for one, the
 	// alert, the warning or the notes to the agent.
 	const isDue = worked >= POMODORO && !isQuiet
@@ -501,15 +479,9 @@ export function tick(
 
 // The tally's entries for the pomodoros of the stretch from `run`, after the first `from` up to the `to`th, each at the
 // moment its 25 minutes were up.
-const pomodoros = (
-	run: number,
-	from: number,
-	to: number,
-	repo: string | null,
-): TallyEntry[] =>
+const pomodoros = (run: number, from: number, to: number): TallyEntry[] =>
 	Array.from({ length: Math.max(0, to - from) }, (_, i) => ({
 		at: run + (from + i + 1) * POMODORO,
-		repo,
 		kind: 'pomodoro',
 	}))
 
@@ -552,23 +524,16 @@ const logged = (log: CheckIn[], entry: CheckIn): CheckIn[] => [
 	{ ...entry, text: entry.text.slice(0, 4_000) },
 ]
 
-// The day's tally in `repo`, at local time, then its check-ins of the day. Long breaks count after a pomodoro of the day,
-// so the night before the first doesn't; a stretch counts on the day it ended, and the one under way (or just ended by
-// the break under way) while a tick has seen it lately, in the repository it counts for.
+// The day's tally, at local time, then its check-ins of the day. Long breaks count after a pomodoro of the day, so the
+// night before the first doesn't; a stretch counts on the day it ended, and the one under way (or just ended by the
+// break under way) while a tick has seen it lately.
 function today(
 	{
 		tally,
 		log,
 		timer,
 		now,
-		repo,
-	}: {
-		tally: TallyEntry[]
-		log: CheckIn[]
-		timer: Timer
-		now: number
-		repo: string | null
-	},
+	}: { tally: TallyEntry[]; log: CheckIn[]; timer: Timer; now: number },
 	settings: Settings,
 	language: Language,
 ) {
@@ -577,14 +542,11 @@ function today(
 	date.setDate(date.getDate() - 1)
 	const yesterday = date.toDateString()
 	const isToday = (at: number) => day(at) === day(now)
-	const mine = tally.filter((entry) => entry.repo === repo)
-	const pomodoros = mine.filter((entry) => entry.kind === 'pomodoro')
-	const breaks = mine.filter((entry) => entry.kind === 'break')
+	const pomodoros = tally.filter((entry) => entry.kind === 'pomodoro')
+	const breaks = tally.filter((entry) => entry.kind === 'break')
 	const todays = pomodoros.filter((p) => isToday(p.at))
 	const current =
-		timer.repo === repo &&
-		timer.blockStart !== undefined &&
-		now - (timer.seenAt ?? 0) < SHORT_BREAK
+		timer.blockStart !== undefined && now - (timer.seenAt ?? 0) < SHORT_BREAK
 			? (timer.breakStart ?? now) - timer.blockStart
 			: 0
 	const stretches = [
@@ -611,7 +573,7 @@ function today(
 	return [
 		head,
 		...log
-			.filter((c) => c.repo === repo && isToday(c.at))
+			.filter((c) => isToday(c.at))
 			.map(
 				({ at, text }) =>
 					`${new Date(at).toTimeString().slice(0, 5)}  ${text.replaceAll('\n', '\n       ')}`,
