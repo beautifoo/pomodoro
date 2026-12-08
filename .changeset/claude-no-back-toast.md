@@ -2,4 +2,4 @@
 "@beautifoo/claude-pomodoro": minor
 ---
 
-No toast when you are back from a break. The count in the footer already starts the next pomodoro.
+There is no toast when you are back from a break, because the count in the footer starts the next pomodoro.

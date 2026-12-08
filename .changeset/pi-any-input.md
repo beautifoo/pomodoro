@@ -2,4 +2,4 @@
 "@beautifoo/pi-pomodoro": minor
 ---
 
-The idle time is read at a tick every 10 seconds, so a break of just over 3 minutes is always seen.
+A tick reads the idle time at intervals of 10 seconds. Thus, the timer always finds a break that is only some seconds longer than 3 minutes.

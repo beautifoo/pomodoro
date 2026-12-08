@@ -21,11 +21,13 @@ import { LANGUAGES, type Language, messages } from './messages'
 
 const T0 = 1_700_000_000_000
 const DAY = 24 * 60 * MINUTE
-// 9:00 local time on the day after T0's, and `minutes` after it: the tally's days are local time.
+// 9:00 local time on the day after the day of T0, and `minutes` after that time. The days of the tally are in local
+// time.
 const NINE = new Date(T0 + DAY).setHours(9, 0, 0, 0)
 const nine = (minutes: number) => NINE + minutes * MINUTE
 
-// Claude Code checks its settings against plugin.json, and both agents go through settingsFrom, which must agree.
+// Claude Code uses plugin.json to validate its settings. The two agents use settingsFrom, which must agree with
+// plugin.json.
 test("plugin.json's defaults are settingsFrom's", () => {
 	expect(
 		Object.fromEntries(
@@ -35,7 +37,8 @@ test("plugin.json's defaults are settingsFrom's", () => {
 	expect(settingsFrom({})).toEqual(DEFAULTS)
 })
 
-// Claude Code's /config draws plugin.json's rows, which the plugin relabels in the person's language.
+// The /config command of Claude Code shows the rows of plugin.json. The plugin then gives the rows labels in the
+// language of the person.
 test("plugin.json's titles and descriptions are the English ones", () => {
 	expect(
 		Object.fromEntries(
@@ -47,7 +50,7 @@ test("plugin.json's titles and descriptions are the English ones", () => {
 	).toEqual(messages.en.settings)
 })
 
-// Both agents list /pomodoro with this, so neither can fall back on English.
+// The two agents register /pomodoro with this value. Thus, they cannot use English as a fallback.
 test.each([...LANGUAGES])('/pomodoro is described in %p', (language) => {
 	expect(command(language)).toEqual({
 		name: 'pomodoro',
@@ -74,7 +77,7 @@ test('settingsFrom names every value of the wrong kind, takes an empty one as le
 		})
 	expect(settingsFrom({ sound: '' })).toEqual(DEFAULTS)
 	expect(settingsFrom({ theme: 'dark' })).toEqual(DEFAULTS)
-	// In the person's language, where it's known (Pi).
+	// In the language of the person, when the agent knows it (Pi).
 	expect(settingsFrom({ sound: 1 }, 'it')).toEqual({
 		problems: ['sound deve essere true o false'],
 	})
@@ -85,9 +88,10 @@ test('settingsFrom names every value of the wrong kind, takes an empty one as le
 
 type Pending = { at: number; every?: number; fn: () => void }
 
-// An agent in memory: a clock at T0, the store (open to the test, which ages it to stand for a stretch with no tick),
-// ioreg reporting `idle(now)` (null: no ioreg) and whether the screen is `locked(now)`, the agent's own alert, and what
-// the host was asked to do.
+// An agent in memory has a clock at T0, the store, ioreg and the alert of the agent. It also records the instructions
+// that the host got. The test can read and change the store. For example, it can change the times in the store to
+// previous times, to simulate a stretch with no tick. ioreg gives `idle(now)` (null: no ioreg), and it tells if the
+// screen is `locked(now)`.
 function world({
 	idle = () => 0,
 	locked = () => false,
@@ -98,7 +102,8 @@ function world({
 	seed?: Record<string, unknown>
 } = {}) {
 	let now = T0
-	// A Set iterates in the order of adding, so of two timers due at once the one set first fires first.
+	// A Set iterates in the sequence in which items were added. Thus, if two timers must run at the same time, the timer
+	// that was set first runs first.
 	const timers = new Set<Pending>()
 	const schedule = (pending: Pending) => {
 		timers.add(pending)
@@ -121,7 +126,7 @@ function world({
 			if (argv[0] !== 'ioreg') return ''
 			const ms = idle(now)
 			if (ms === null) throw new Error('no ioreg')
-			// Indented, as ioreg prints it.
+			// ioreg prints the line with this indent.
 			if (argv.join(' ') === LOCK.join(' '))
 				return `  |   "IOConsoleLocked" = ${locked(now) ? 'Yes' : 'No'}\n`
 			return `    |   "HIDIdleTime" = ${ms * 1e6}\n`
@@ -137,8 +142,9 @@ function world({
 		},
 	}
 
-	// Moves the clock to `to`, firing each timer due on the way at its own time. Every call to the host resolves at
-	// once, so what a timer started (a tick) is done by the next turn of the event loop.
+	// Moves the clock to `to`, and runs each timer with a time before or at `to`, at the time of that timer. All calls to
+	// the host resolve immediately. Thus, the work that a timer starts (a tick) is done before the next turn of the event
+	// loop.
 	async function set(to: number) {
 		for (;;) {
 			await new Promise((resolve) => setImmediate(resolve))
@@ -169,7 +175,7 @@ function world({
 		set,
 		advance: (ms: number) => set(now + ms),
 		settle: () => set(now),
-		// A sleeping Mac: the clock moves on, and every timer with it, firing nothing.
+		// A Mac in sleep mode: the clock moves forward, and all timers move with it, but no timer runs.
 		sleep: (ms: number) => {
 			now += ms
 			for (const pending of timers) pending.at += ms
@@ -181,7 +187,7 @@ function world({
 
 type World = ReturnType<typeof world>
 
-// An instance on the world's host, started as in a terminal session.
+// An instance on the host of the world. It starts as in a terminal session.
 function start(
 	w: World,
 	settings: Partial<Settings> = {},
@@ -197,20 +203,21 @@ function start(
 	return pomodoro
 }
 
-// ioreg's idle time for input at each of `times`: since the latest at or before `now`, or since long before the first.
+// The idle time that ioreg gives for input at each of `times`. It counts from the last input at or before `now`, or
+// from a long time before the first input.
 const inputs = (times: number[]) => (now: number) =>
 	now - Math.max(T0 - DAY, ...times.filter((at) => at <= now))
 
-// Input every 2 seconds from `from` to `to`, as in steady use.
+// Input at intervals of 2 seconds from `from` to `to`, as when the person uses the computer continuously.
 const steady = (from: number, to: number) =>
 	Array.from({ length: (to - from) / 2_000 + 1 }, (_, i) => from + i * 2_000)
 
-// The chimes the alerts ran.
+// The chime commands that the alerts ran.
 const sounds = (w: World) => w.runs.filter(([command]) => command === 'afplay')
 
 const texts = (checkIns: unknown) => (checkIns as CheckIn[]).map((c) => c.text)
 
-// An instance 26 minutes into a pomodoro, which has given its check-in.
+// An instance at minute 26 of a pomodoro, after it gave its check-in.
 async function checkedIn(w: World) {
 	const pomodoro = start(w)
 	await w.advance(26 * MINUTE)
@@ -233,7 +240,8 @@ test('alerts when a pomodoro is up, then every 5 minutes while there is no break
 		'🍅 25 minutes without a break. Stand and look away from the screen for 3 to 5 minutes.',
 		'🍅 30 minutes without a break. Stand and look away from the screen for 3 to 5 minutes.',
 	])
-	// Ghostty shows the banner of the tab in front for a few seconds only, and a Focus silences it: each alert also chimes.
+	// Ghostty shows the banner of the front tab for only some seconds, and a Focus prevents it. Thus, each alert also runs
+	// the chime.
 	expect(sounds(w)).toEqual([CHIME, CHIME])
 })
 
@@ -251,7 +259,8 @@ test('a closed lid clears the status line: the pomodoro that starts on waking is
 	await w.advance(25 * MINUTE)
 	expect(w.shows.at(-1)?.warning).toBe('🍅 25m, time for a break')
 
-	// Asleep for 10 minutes, and the keyboard was touched on waking: the pomodoro up before it counts.
+	// The Mac is in sleep mode for 10 minutes, and the person touches the keyboard after the sleep. The pomodoro that was
+	// up before the sleep counts.
 	w.sleep(10 * MINUTE)
 	await w.advance(MINUTE)
 	expect(w.shows.at(-1)).toEqual({
@@ -274,7 +283,8 @@ test('a break of just 3 minutes counts, and no alert comes during it', async () 
 	expect(w.label()).toBe('🍅 on a break')
 	expect(w.notified.length).toBe(1)
 
-	// Back at work: the second pomodoro of the set, alerting 25 minutes after the return.
+	// The person is back at work: this is the second pomodoro of the set. Its alert occurs 25 minutes after the person is
+	// back.
 	await w.set(T0 + 29 * MINUTE)
 	expect(w.label()).toBe('🍅 2 of 4 · 0/25m')
 	await w.advance(24 * MINUTE)
@@ -284,7 +294,7 @@ test('a break of just 3 minutes counts, and no alert comes during it', async () 
 })
 
 test('a gap with no tick (sleep, no session open) counts as a break', async () => {
-	// The last tick a minute before keeps the pomodoro; one 3 minutes before is a gap.
+	// If the last tick was 1 minute before, the pomodoro continues. If it was 3 minutes before, there was a gap.
 	for (const [seenAgo, label] of [
 		[MINUTE, '🍅 1 of 4 · 20/25m'],
 		[3 * MINUTE, '🍅 1 of 4 · 0/25m'],
@@ -310,7 +320,8 @@ test('a gap with no tick (sleep, no session open) counts as a break', async () =
 })
 
 describe('stop cancels the clock, and no tick runs after it', () => {
-	// The clock before and after the stop, and what was shown and run then, 10 minutes later.
+	// This gives the clock before and after the stop. It also gives the labels that the instance showed and the commands
+	// that it ran, at the stop and 10 minutes after it.
 	const stopped = async () => {
 		const w = world()
 		const pomodoro = start(w)
@@ -337,8 +348,8 @@ describe('stop cancels the clock, and no tick runs after it', () => {
 	})
 })
 
-// Stopped while its first tick is under way: that tick carries out nothing, so a session that took its place doesn't see
-// its count.
+// The instance stops while its first tick runs. That tick then has no effect. Thus, a session that replaced the
+// instance does not see the count of the stopped instance.
 describe('a stop while the first tick is under way', () => {
 	const stoppedEarly = async () => {
 		const w = world()
@@ -374,8 +385,8 @@ describe("over SSH ioreg never runs: the person's prompts stand in, and 3 minute
 		expect((await remote()).runs).toEqual([])
 	})
 
-	// No prompt before the first tick: nothing to say the person was there, nor how long they were away. Each label once,
-	// as it changed.
+	// There is no prompt before the first tick. Thus, no data tells if the person was there, or how long the person was
+	// away. The test keeps each label one time, when it changes.
 	test('3 minutes without a prompt is a break, 2 is not', async () => {
 		const w = await remote()
 		expect(
@@ -408,18 +419,19 @@ test("one check-in per pomodoro, so one until a break, on a main-loop tool resul
 	expect(await pomodoro.maybeCheckIn()).toBeNull()
 	expect(w.keeps).toEqual([T0 + 25 * MINUTE])
 
-	// A reload (a /config change): the session's next instance gets what this one kept.
+	// A reload (a /config change): the next instance of the session gets the value that this instance kept.
 	pomodoro.stop()
 	const reloaded = start(w, {}, { kept: w.keeps[0] })
 	await w.settle()
 	expect(await reloaded.maybeCheckIn()).toBeNull()
-	// Still no break 25 minutes later: no next pomodoro, so no second check-in.
+	// There is no break for 25 more minutes. Thus, the next pomodoro does not start, and there is no second check-in.
 	await w.advance(25 * MINUTE)
 	expect(await reloaded.maybeCheckIn()).toBeNull()
 	expect(w.keeps).toEqual([T0 + 25 * MINUTE])
 })
 
-// 0.7.0 gave a check-in every 25 minutes: the one it kept, the second of this stretch, stands for this pomodoro's.
+// 0.7.0 gave a check-in at intervals of 25 minutes. The check-in that it kept (the second of this stretch) is used as
+// the check-in of this pomodoro.
 test('a check-in kept by 0.7.0 later in the stretch is not given again', async () => {
 	const blockStart = T0 - 55 * MINUTE
 	const w = world({
@@ -433,7 +445,7 @@ test('a check-in kept by 0.7.0 later in the stretch is not given again', async (
 })
 
 describe('a break clears the check-in due', () => {
-	// 26 minutes in, then away for 6.
+	// After 26 minutes, the person is away for 6 minutes.
 	const afterBreak = async () => {
 		let leftAt = Infinity
 		const w = world({ idle: (now) => (now >= leftAt ? now - leftAt : 0) })
@@ -455,18 +467,18 @@ describe('a break clears the check-in due', () => {
 })
 
 describe("the check-in's summary is logged from the first reply that has one", () => {
-	// A summary before the check-in, the check-in, replies with and without one, and another tool result.
+	// A summary before the check-in, the check-in, replies with and without a summary, and one more tool result.
 	const replied = async () => {
 		const w = world()
 		const pomodoro = start(w)
-		// No summary is awaited before the check-in.
+		// The instance does not wait for a summary before the check-in.
 		await pomodoro.reply('Pomodoro: early.')
 		await w.advance(26 * MINUTE)
 		const maybeNote = await pomodoro.maybeCheckIn()
 		await pomodoro.reply('Wrote a.txt.')
 		await pomodoro.reply('Done.\n\nPomodoro: on the goal.')
 		await pomodoro.reply('Pomodoro: again.')
-		// Only the tool result that carries the check-in starts a wait.
+		// The instance waits for a summary only after the tool result with the check-in.
 		const maybeNext = await pomodoro.maybeCheckIn()
 		await pomodoro.reply('Pomodoro: after another tool result.')
 		return { w, maybeNote, maybeNext }
@@ -522,7 +534,7 @@ test('a long summary is cut to 4,000 characters', async () => {
 })
 
 describe("check-ins 2 days old are dropped, and /pomodoro today lists only today's", () => {
-	// A log from 2 days ago and yesterday, and today's summary.
+	// A log from the day before yesterday and from yesterday, and the summary of today.
 	const withLog = async () => {
 		const w = world({
 			seed: {
@@ -575,7 +587,7 @@ test("/pomodoro lists today's check-ins under the day's count", async () => {
 		)
 })
 
-// A world whose clock starts at `at`.
+// A world with a clock that starts at `at`.
 function worldAt(at: number, options: Parameters<typeof world>[0] = {}) {
 	const w = world(options)
 	w.sleep(at - T0)
@@ -583,7 +595,8 @@ function worldAt(at: number, options: Parameters<typeof world>[0] = {}) {
 }
 
 test('the tally counts pomodoros, long breaks, late breaks and the longest stretch', async () => {
-	// In use for 75 minutes, one pomodoro and a late break, away for 4, in use for 26, away for 20, and in use again.
+	// The person uses the computer for 75 minutes (one pomodoro and a late break) and is away for 4 minutes. Then the
+	// person uses it for 26 minutes, is away for 20 minutes, and uses it again.
 	const w = worldAt(NINE, {
 		idle: inputs([
 			...steady(nine(0), nine(75)),
@@ -598,13 +611,13 @@ test('the tally counts pomodoros, long breaks, late breaks and the longest stret
 	)
 })
 
-// The stretch before it is 30 minutes or more.
+// The stretch before the late break is 30 minutes or more.
 test('a break 5 minutes or more after the pomodoro is up is late', async () => {
 	for (const [length, late] of [
 		[29, '0 late breaks'],
 		[30, '1 late break'],
 	] as const) {
-		// In use for `length` minutes, away for 4, and in use again.
+		// The person uses the computer for `length` minutes, is away for 4 minutes, and then uses it again.
 		const w = worldAt(NINE, {
 			idle: inputs([
 				...steady(nine(0), nine(length)),
@@ -628,9 +641,9 @@ test('without the emoji, the count of the day has no tomato', async () => {
 	)
 })
 
-// The tally counts what the set counts: the pomodoro up while the person was already away doesn't.
+// The tally counts the same pomodoros as the set. It does not count a pomodoro that is up while the person is away.
 test('a pomodoro cut short by a break is not in the tally', async () => {
-	// In use for 23 minutes, away for 5, and in use again.
+	// The person uses the computer for 23 minutes, is away for 5 minutes, and then uses it again.
 	const w = worldAt(NINE, {
 		idle: inputs([
 			...steady(nine(0), nine(23)),
@@ -645,8 +658,8 @@ test('a pomodoro cut short by a break is not in the tally', async () => {
 })
 
 test("the night before the first pomodoro is no long break, and its stretch not the day's longest", async () => {
-	// The evening before, in use from 20:00 to 20:50, then the lid closed for the night. In use from 8:00 to 8:45:30,
-	// away for 20 minutes, and in use again.
+	// On the day before, the person uses the computer from 20:00 to 20:50, and then closes the lid until 8:00. The person
+	// uses it from 8:00 to 8:45:30, is away for 20 minutes, and then uses it again.
 	const evening = nine(-13 * 60)
 	const w = worldAt(evening, {
 		idle: inputs([
@@ -665,7 +678,7 @@ test("the night before the first pomodoro is no long break, and its stretch not 
 })
 
 test('a pomodoro at 23:50 counts for that day', async () => {
-	// From 23:25, in use for 27 minutes, then the lid closed for the night, and in use from 8:00.
+	// The person uses the computer for 27 minutes from 23:25, closes the lid until 8:00, and then uses it again.
 	const late = nine(14 * 60 + 25)
 	const morning = nine(23 * 60)
 	const w = worldAt(late, {
@@ -686,9 +699,10 @@ test('a pomodoro at 23:50 counts for that day', async () => {
 	)
 })
 
-// The tick that ends the break counts it, as the set does.
+// The tick that stops the break counts the pomodoro, as the set counts it.
 test('a pomodoro up just before the lid closed counts, though no tick saw it', async () => {
-	// 24 minutes 30 into a pomodoro, in use for 40 seconds more, then the lid closed for 10 minutes, and in use again.
+	// The pomodoro started 24 minutes 30 seconds before. The person uses the computer for 40 more seconds, closes the lid
+	// for 10 minutes, and then uses it again.
 	const blockStart = NINE - 24 * MINUTE - 30_000
 	const w = worldAt(NINE, {
 		idle: inputs([
@@ -706,10 +720,10 @@ test('a pomodoro up just before the lid closed counts, though no tick saw it', a
 	)
 })
 
-// The tick that counts a pomodoro stores the timer with it counted, and the one that ends a break without the break:
-// the other session's has neither to add.
+// The tick that counts a pomodoro stores the timer with the pomodoro counted. The tick that stops a break stores the
+// timer without the break. Thus, the tick of the other session has no pomodoro and no break to add.
 test('two sessions add each pomodoro and each break to the tally once', async () => {
-	// In use for 25 minutes, away for 4, and in use again.
+	// The person uses the computer for 25 minutes, is away for 4 minutes, and then uses it again.
 	const w = worldAt(NINE, {
 		idle: inputs([
 			...steady(nine(0), nine(25)),
@@ -720,7 +734,7 @@ test('two sessions add each pomodoro and each break to the tally once', async ()
 	await w.set(nine(55))
 	expect(w.store.tally).toEqual([
 		{ at: nine(25), kind: 'pomodoro' },
-		// Back at the first of the two ticks that saw input.
+		// The person is back at the first of the two ticks that saw input.
 		{
 			at: nine(29) + 10_000,
 			kind: 'break',
@@ -735,7 +749,7 @@ test('two sessions add each pomodoro and each break to the tally once', async ()
 		)
 })
 
-// Yesterday from its first minute, and nothing from the day before.
+// The tally keeps yesterday from its first minute, and no data from the day before yesterday.
 describe("yesterday's count, and the tally keeps today and yesterday", () => {
 	// A pomodoro from the day before yesterday, two from yesterday, and one today.
 	const tallied = async () => {
@@ -771,7 +785,8 @@ describe("yesterday's count, and the tally keeps today and yesterday", () => {
 	})
 })
 
-// Zurich's 25 October 2026 has 25 hours, so its first minute is more than 2 days before the next day's last.
+// In Zurich, 25 October 2026 has 25 hours. Thus, its first minute is more than 2 days before the last minute of the
+// next day.
 test('the tally keeps yesterday from its first minute after a 25-hour day', async () => {
 	const tz = process.env.TZ
 	process.env.TZ = 'Europe/Zurich'
@@ -818,7 +833,7 @@ test('quiet keeps counting with no alert or check-in, and the alert comes as soo
 		label: '🍅 quiet · 1 of 4 · 25/25m',
 		warning: undefined,
 	})
-	// Off: a tick at once, which alerts and makes the check-in due.
+	// When quiet is off, a tick runs immediately. It gives the alert, and the next tool result gets the check-in.
 	expect(await pomodoro.command(' quiet ')).toBe(QUIET_OFF)
 	expect(w.notified).toEqual([
 		'🍅 60 minutes without a break. Stand and look away from the screen for 3 to 5 minutes.',
@@ -830,7 +845,7 @@ test('quiet keeps counting with no alert or check-in, and the alert comes as soo
 	expect((await pomodoro.maybeCheckIn())?.checkIn).toBeDefined()
 })
 
-// Even when the last alert was a minute before quiet began.
+// The alert also occurs when the last alert was 1 minute before quiet started.
 test('the alert comes as soon as quiet ends, however soon after the last one', async () => {
 	const w = world()
 	const pomodoro = start(w)
@@ -842,7 +857,7 @@ test('the alert comes as soon as quiet ends, however soon after the last one', a
 })
 
 test('while quiet, sitting still is no break, however long', async () => {
-	// In use for a minute, then nothing from the person or the main agent.
+	// The person uses the computer for 1 minute. Then there is no input from the person and no work from the main loop.
 	const w = world({ idle: inputs(steady(T0, T0 + MINUTE)) })
 	const pomodoro = start(w)
 	await w.set(T0 + MINUTE)
@@ -850,7 +865,8 @@ test('while quiet, sitting still is no break, however long', async () => {
 	await w.set(T0 + 41 * MINUTE)
 	expect(w.shows.map((show) => show.label)).not.toContain('🍅 on a break')
 	expect(w.label()).toBe('🍅 quiet · 1 of 4 · 25/25m')
-	// Once it's off, sitting still counts from then: the alert, and 3 minutes later a break.
+	// When quiet stops, the instance starts to count the time without input. The alert occurs, and 3 minutes after that,
+	// the person is on a break.
 	await pomodoro.command('quiet')
 	expect(w.notified.length).toBe(1)
 	await w.set(T0 + 43 * MINUTE)
@@ -861,7 +877,7 @@ test('while quiet, sitting still is no break, however long', async () => {
 })
 
 test('locking the screen for 3 minutes ends quiet, a gap too', async () => {
-	// In use for 5 minutes, then sitting still, and the screen locked from 10.
+	// The person uses the computer for 5 minutes and then gives no input. The screen is locked from minute 10.
 	const locked = world({
 		idle: inputs(steady(T0, T0 + 5 * MINUTE)),
 		locked: (now) => now >= T0 + 10 * MINUTE,
@@ -874,8 +890,8 @@ test('locking the screen for 3 minutes ends quiet, a gap too', async () => {
 	await locked.set(T0 + 13 * MINUTE)
 	expect(locked.label()).toBe('🍅 on a break')
 
-	// The lid closed at 5 minutes for 5, and in use again from when it opens: the gap was a break, and quiet stays off
-	// after the return.
+	// The person closes the lid at minute 5 for 5 minutes, and uses the computer again when the lid opens. The gap was a
+	// break, and quiet stays off after the person is back.
 	const gap = world({
 		idle: inputs([
 			...steady(T0, T0 + 5 * MINUTE),
@@ -887,12 +903,13 @@ test('locking the screen for 3 minutes ends quiet, a gap too', async () => {
 	await closed.command('quiet')
 	await gap.set(T0 + 5 * MINUTE)
 	gap.sleep(5 * MINUTE)
-	// Back at the second tick after waking: the tick before the lid closed pairs with none after it.
+	// The person is back at the second tick after the sleep. The tick before the lid closed does not make a pair with a
+	// tick after the sleep.
 	await gap.advance(2 * TICK)
 	expect(gap.label()).toBe('🍅 1 of 4 · 0/25m')
 })
 
-// The lid closed right after typing, so the last tick before it saw input.
+// The lid closed immediately after input. Thus, the last tick before the lid closed saw input.
 test("a stray key on waking doesn't end the break", async () => {
 	const w = world({
 		idle: inputs([...steady(T0, T0 + 5 * MINUTE), T0 + 10 * MINUTE + 6_000]),
@@ -904,8 +921,8 @@ test("a stray key on waking doesn't end the break", async () => {
 	expect(w.label()).toBe('🍅 on a break')
 })
 
-// The last tick comes up to 10 seconds before the lid closes, so 2 minutes 30 seconds is no break wherever it falls,
-// typing around it or sitting still with quiet on.
+// The last tick occurs 10 seconds or less before the lid closes. Thus, 2 minutes 30 seconds is not a break, at all
+// positions between two ticks. This is correct with input before and after it, or with no input while quiet is on.
 test('a lid closed for 2 minutes 30 seconds is no break, and quiet stays on', async () => {
 	for (const closedAt of [5_000, 30_000, 50_000].map((s) => 10 * MINUTE + s))
 		for (const [quiet, isTyping] of [
@@ -933,13 +950,14 @@ test('a lid closed for 2 minutes 30 seconds is no break, and quiet stays on', as
 			w.sleep(150_000)
 			await w.set(T0 + 20 * MINUTE)
 			expect(w.label()).toBe(`🍅 ${quiet ? 'quiet · ' : ''}1 of 4 · 20/25m`)
-			// No break in the tally, and no pomodoro up yet.
+			// The tally has no break, and no pomodoro is up at this time.
 			expect(w.store.tally).toBeUndefined()
 			expect((w.store.timer as Timer).quietAt != null).toBe(quiet)
 		}
 })
 
-// Quiet forgotten after a meeting: on 20 minutes in, it lasts a set from then, 4 pomodoros and the 3 short breaks between.
+// The person did not stop quiet after a meeting. Quiet started at minute 20, and it continues for one set from that
+// time: 4 pomodoros and the 3 short breaks between them.
 test('quiet lasts 109 minutes from when it was turned on', async () => {
 	const w = world()
 	const pomodoro = start(w)
@@ -960,7 +978,7 @@ test('then quiet ends by itself, and the alert comes at once', async () => {
 	])
 })
 
-// Input counts once two ticks in a row saw it: a single key is seen by one.
+// Input counts when two ticks in sequence see it. Only one tick sees a key that the person pushes one time.
 test("a stray key doesn't end a break", async () => {
 	const w = world({
 		idle: inputs([...steady(T0, T0 + 10 * MINUTE), T0 + 14 * MINUTE]),
@@ -970,7 +988,8 @@ test("a stray key doesn't end a break", async () => {
 	expect(w.label()).toBe('🍅 on a break')
 })
 
-// A keep-awake app's jiggler nudges the mouse once a minute: one tick sees each nudge, never two in a row.
+// The jiggler of a keep-awake app moves the mouse a small distance one time each minute. One tick sees each movement,
+// but two ticks in sequence do not see it.
 test("a jiggler's nudge doesn't hold off a break", async () => {
 	const nudges = Array.from(
 		{ length: 5 },
@@ -985,7 +1004,7 @@ test("a jiggler's nudge doesn't hold off a break", async () => {
 })
 
 test('3 minutes away is a break, 2 minutes 59 is not', async () => {
-	// In use to 10 minutes in.
+	// The person uses the computer until minute 10.
 	const w = world({ idle: inputs(steady(T0, T0 + 10 * MINUTE)) })
 	const pomodoro = start(w)
 	await w.set(T0 + 12 * MINUTE + 59_000)
@@ -996,7 +1015,7 @@ test('3 minutes away is a break, 2 minutes 59 is not', async () => {
 })
 
 describe('2 minutes 40 seconds away is no break', () => {
-	// In use to 10 minutes in, away for 2 minutes 40 seconds, then in use again.
+	// The person uses the computer until minute 10, is away for 2 minutes 40 seconds, and then uses it again.
 	const shortAway = async () => {
 		const w = world({
 			idle: inputs([
@@ -1021,7 +1040,8 @@ describe('2 minutes 40 seconds away is no break', () => {
 	})
 })
 
-// The return counts from the input the first of the two ticks saw, not the second, so it doesn't make the break longer.
+// The end of the break counts from the input that the first of the two ticks saw, not the second. Thus, the break does
+// not become longer.
 test('2 minutes 51 seconds away, back between two ticks, is no break', async () => {
 	const w = world({
 		idle: inputs([
@@ -1037,7 +1057,7 @@ test('2 minutes 51 seconds away, back between two ticks, is no break', async () 
 })
 
 test("a reload while the person is away doesn't end their break", async () => {
-	// 26 minutes into a pomodoro, last input 2 minutes ago: the first tick reads it.
+	// The pomodoro started 26 minutes before, and the last input was 2 minutes before. The first tick reads this input.
 	const leftAt = T0 - 2 * MINUTE
 	const w = world({
 		idle: inputs([leftAt]),
@@ -1055,7 +1075,8 @@ test("a reload while the person is away doesn't end their break", async () => {
 })
 
 test('without ioreg, a break is a break from every session', async () => {
-	// Another session was in use 10 seconds ago, 20 minutes into a pomodoro: a fresh session keeps that pomodoro.
+	// The person used a different session 10 seconds before, at minute 20 of a pomodoro. A new session keeps that
+	// pomodoro.
 	const w = world({
 		idle: () => null,
 		seed: {
@@ -1076,7 +1097,7 @@ test('without ioreg, a break is a break from every session', async () => {
 	}
 	expect(w.notified.length).toBe(1)
 
-	// 2 minutes without a prompt is no break, 3 are.
+	// 2 minutes without a prompt is not a break, but 3 minutes without a prompt is a break.
 	await w.advance(MINUTE)
 	expect(w.label()).toBe('🍅 1 of 4 · 25/25m')
 	await w.advance(MINUTE)
@@ -1095,7 +1116,8 @@ test('no alert while the screen is locked', async () => {
 })
 
 test('a short lock is nothing, a lock of 3 minutes is a break', async () => {
-	// Locked from 10:00 to 10:40, in use around it, and locked again from 12:00.
+	// The screen is locked from 10:00 to 10:40, and the person uses the computer before and after the lock. The screen is
+	// locked again from 12:00.
 	const w = world({
 		idle: inputs([
 			...steady(T0, T0 + 10 * MINUTE),
@@ -1112,7 +1134,7 @@ test('a short lock is nothing, a lock of 3 minutes is a break', async () => {
 	expect(w.label()).toBe('🍅 on a break')
 })
 
-// Input under the lock screen isn't seen; the input after the unlock ends the break.
+// Input that occurs while the screen is locked is not seen. The input after the unlock stops the break.
 test("typing the password after a lock doesn't end the break", async () => {
 	const w = world({
 		idle: inputs([
@@ -1126,7 +1148,7 @@ test("typing the password after a lock doesn't end the break", async () => {
 	expect(w.label()).toBe('🍅 on a break')
 })
 
-// Keys still reach ioreg under the lock screen: a fumbled password, a jiggler.
+// Keys continue to get to ioreg while the screen is locked, for example from a password with errors or from a jiggler.
 test("while the screen is locked, input under it doesn't end a break", async () => {
 	const w = world({
 		idle: inputs([
@@ -1136,7 +1158,7 @@ test("while the screen is locked, input under it doesn't end a break", async () 
 		locked: (now) => now >= T0 + 10 * MINUTE && now < T0 + 15 * MINUTE,
 	})
 	start(w)
-	// Just before the unlock.
+	// Immediately before the unlock.
 	await w.set(T0 + 14 * MINUTE + 50_000)
 	expect(w.label()).toBe('🍅 on a break')
 })
@@ -1149,7 +1171,8 @@ test("a tool result right after waking doesn't send the check-in due before the 
 	expect(await pomodoro.maybeCheckIn()).toBeNull()
 })
 
-// The first tick after a reload reads the input before it, a key 5 minutes ago too: the break goes on from when it began.
+// The first tick after a reload reads the input before the reload, and also a key from 5 minutes before. The break
+// continues from the time that it started.
 test('a break keeps its start through a reload', async () => {
 	const w = world({
 		idle: inputs([T0 - 20 * MINUTE, T0 - 5 * MINUTE]),
@@ -1167,7 +1190,8 @@ test('a break keeps its start through a reload', async () => {
 	expect((w.store.timer as Timer).breakStart).toBe(T0 - 20 * MINUTE)
 })
 
-// Unlike a first install, the shared timer already holds the person's input: a key just before the reload is one tick's.
+// This is different from a first install: the shared timer has the input of the person. Thus, only one tick sees a key
+// immediately before the reload.
 test("a stray key just before a reload doesn't end the break", async () => {
 	const w = world({
 		idle: inputs([T0 - 20 * MINUTE, T0 - 1_000]),
@@ -1184,7 +1208,8 @@ test("a stray key just before a reload doesn't end the break", async () => {
 	expect(w.label()).toBe('🍅 on a break')
 })
 
-// A tick under the lock sees the password but doesn't count it, so it can't pair with the first unlocked tick.
+// A tick while the screen is locked sees the password but does not count it. Thus, it cannot make a pair with the first
+// tick after the unlock.
 test("the password typed across a tick doesn't end the break", async () => {
 	const w = world({
 		idle: inputs([
@@ -1198,8 +1223,8 @@ test("the password typed across a tick doesn't end the break", async () => {
 	expect(w.label()).toBe('🍅 on a break')
 })
 
-// The second unlocked tick that sees input reads the return, from the input the first saw, so a lock of up to about 2 minutes 50
-// seconds is no break.
+// The second tick that sees input after the unlock reads when the person was back, from the input that the first tick
+// saw. Thus, a lock of approximately 2 minutes 50 seconds or less is not a break.
 describe.each([
 	[10 * MINUTE + 5_000, 12 * MINUTE + 5_000],
 	[10 * MINUTE + 30_000, 13 * MINUTE + 5_000],
@@ -1232,7 +1257,7 @@ describe.each([
 )
 
 test("a prompt is the person's own input: it ends a break", async () => {
-	// In use to 10 minutes in, then a prompt at 14 that ioreg doesn't see.
+	// The person uses the computer until minute 10. Then the person sends a prompt at minute 14 that ioreg does not see.
 	const w = world({ idle: inputs(steady(T0, T0 + 10 * MINUTE)) })
 	const pomodoro = start(w)
 	await w.set(T0 + 14 * MINUTE)
@@ -1240,7 +1265,7 @@ test("a prompt is the person's own input: it ends a break", async () => {
 	expect((w.store.timer as Timer).breakStart).toBe(T0 + 10 * MINUTE)
 	await pomodoro.prompt()
 	await w.set(T0 + 15 * MINUTE)
-	// Back at the prompt.
+	// The person is back at the time of the prompt.
 	expect(w.label()).toBe('🍅 1 of 4 · 1/25m')
 	expect((w.store.timer as Timer).lastInput).toBe(T0 + 14 * MINUTE)
 })
@@ -1250,7 +1275,7 @@ test("the count shows the pomodoro under way and the minutes into it, held once 
 	start(w)
 	await w.set(T0 + 12 * MINUTE)
 	expect(w.label()).toBe('🍅 1 of 4 · 12/25m')
-	// 52 minutes straight: the first pomodoro is up, and no second starts without a break.
+	// After 52 minutes without a break, the first pomodoro is up. A second pomodoro does not start without a break.
 	await w.set(T0 + 52 * MINUTE)
 	expect(w.shows.at(-1)).toEqual({
 		label: '🍅 1 of 4 · 25/25m',
@@ -1258,9 +1283,10 @@ test("the count shows the pomodoro under way and the minutes into it, held once 
 	})
 })
 
-// Each return below comes 10 seconds into a minute, so the tick then is the first of the new pomodoro.
+// In the tests that follow, the person is back each time 10 seconds after the start of a minute. Thus, the tick at that
+// time is the first tick of the new pomodoro.
 test("a pomodoro cut short doesn't count", async () => {
-	// In use for 20 minutes, then away for 4.
+	// The person uses the computer for 20 minutes, and then is away for 4 minutes.
 	const w = world({
 		idle: inputs([
 			...steady(T0, T0 + 20 * MINUTE),
@@ -1280,7 +1306,7 @@ test('a short break keeps the set, 15 minutes away starts a new one', async () =
 		[10, '🍅 2 of 4 · 0/25m'],
 		[16, '🍅 1 of 4 · 0/25m'],
 	] as const) {
-		// In use for 25 minutes, then away.
+		// The person uses the computer for 25 minutes, and then is away.
 		const backAt = T0 + (25 + away) * MINUTE + 10_000
 		const w = world({
 			idle: inputs([
@@ -1297,7 +1323,8 @@ test('a short break keeps the set, 15 minutes away starts a new one', async () =
 })
 
 test("after the fourth the alert asks for the long break, and a short break doesn't end the set", async () => {
-	// Rounds of 30 minutes, in use for 26 and away for 4; after the fifth, away for 15.
+	// Cycles of 30 minutes: the person uses the computer for 26 minutes and is away for 4 minutes. After the fifth cycle,
+	// the person is away for 15 minutes.
 	const at = (minutes: number) => T0 + minutes * MINUTE
 	const w = world({
 		idle: inputs([
@@ -1329,7 +1356,7 @@ test('a closed lid for 15 minutes or more is a long break', async () => {
 		[20, '🍅 1 of 4 · 0/25m'],
 		[5, '🍅 2 of 4 · 0/25m'],
 	] as const) {
-		// In use for 30 minutes, then the lid closed, and in use again from when it opens.
+		// The person uses the computer for 30 minutes, closes the lid, and uses the computer again when the lid opens.
 		const openedAt = T0 + (30 + closed) * MINUTE
 		const w = world({
 			idle: inputs([
@@ -1346,7 +1373,7 @@ test('a closed lid for 15 minutes or more is a long break', async () => {
 	}
 })
 
-// The break begins at the last input before the lid closed.
+// The break starts at the last input before the lid closed.
 test('a lid closed right after a pomodoro keeps it, and under 15 minutes keeps the set', async () => {
 	for (const [closedAt, closed] of [
 		[25 * MINUTE + 10_000, 5],
@@ -1372,7 +1399,7 @@ test('no session open for 15 minutes or more is a long break', async () => {
 		[20, '🍅 1 of 4 · 0/25m'],
 		[5, '🍅 3 of 4 · 0/25m'],
 	] as const) {
-		// One pomodoro of the set done, and 45 minutes into the next stretch when the last session closed.
+		// The set has one completed pomodoro. When the last session closed, the next stretch was 45 minutes long.
 		const closedAt = T0 - gap * MINUTE
 		const w = world({
 			seed: {
@@ -1385,14 +1412,14 @@ test('no session open for 15 minutes or more is a long break', async () => {
 			},
 		})
 		start(w)
-		// Back at the second tick that sees input.
+		// The person is back at the second tick that sees input.
 		await w.advance(TICK)
 		expect(w.label()).toBe(label)
 	}
 })
 
 test('the check-in at the end of a set asks for the long break, and after 100 minutes straight for a short one', async () => {
-	// Rounds of 30 minutes, in use for 26 and away for 4.
+	// Cycles of 30 minutes: the person uses the computer for 26 minutes and is away for 4 minutes.
 	const at = (minutes: number) => T0 + minutes * MINUTE
 	const w = world({
 		idle: inputs([
@@ -1413,7 +1440,8 @@ test('the check-in at the end of a set asks for the long break, and after 100 mi
 		'Tell the user to start a break of 15 to 30 minutes. The user completed a set of 4 pomodoros.',
 	)
 
-	// 100 minutes straight is one pomodoro, not a set: the alert and the check-in ask for a short break.
+	// 100 minutes without a break is one pomodoro, not a set. Thus, the alert and the check-in tell the person to start a
+	// short break.
 	const straight = world()
 	const long = start(straight)
 	await straight.set(at(101))
@@ -1441,7 +1469,8 @@ test('a timer stored by 0.6 still loads', async () => {
 	expect(w.label()).toBe('🍅 1 of 4 · 10/25m')
 })
 
-// A break found before any input (at 0, off macOS) began long ago: back from it, a set two pomodoros in starts over.
+// A break that a tick found before the first input (at 0, not on macOS) started a long time before. After that break, a
+// set at its second pomodoro starts again.
 test('a break from 0 is a long one', () => {
 	const now = T0 + 20 * MINUTE
 	const { effects } = tick(
@@ -1467,7 +1496,7 @@ test('a break from 0 is a long one', () => {
 	})
 })
 
-// The word is the product's name, in every language.
+// In the label, the word "pomodoro" is the name of the software, in all languages.
 test('without the emoji, the footer says pomodoro in Russian and Chinese too', async () => {
 	for (const [language, label] of [
 		['ru', 'pomodoro 1 из 4 · 1/25 мин'],

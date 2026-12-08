@@ -2,4 +2,4 @@
 "@beautifoo/pi-pomodoro": minor
 ---
 
-No info line when you are back from a break. The count already starts the next pomodoro.
+There is no info line when you are back from a break, because the count starts the next pomodoro.

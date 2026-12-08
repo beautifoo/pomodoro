@@ -1,11 +1,11 @@
-// The shared timer, and what each change to it keeps. A change that writes the whole timer names every field, so a new
-// field doesn't compile until each says whether it keeps it.
+// The shared timer, and the fields that each change to it keeps. A change that writes the full timer names all fields.
+// Thus, the code does not compile with a new field until each change tells if it keeps that field.
 
-// Shared by every open session through the agent's store: one pomodoro per person, not per session. `blockStart` is when
-// the stretch of work since the last break began, `done` the pomodoros of the set before it, `lastInput` the person's
-// own (while quiet, the person is there until a tick sees the screen locked),
-// `breakStart` when the break under way began, `quietAt` when /pomodoro quiet was turned on, while it's on; `counted`
-// whether the pomodoro of this stretch is already in the tally.
+// All open sessions read and write it through the store of the agent: one pomodoro for each person, not for each
+// session. `blockStart` is the start of the work since the last break, and `done` is the number of pomodoros of the set
+// before it. `lastInput` is the last input of the person (while quiet is on, the person is there until a tick sees the
+// screen locked). `breakStart` is the start of the break in progress. `quietAt` is the time when /pomodoro quiet
+// started quiet, while quiet is on. `counted` tells if the pomodoro of this stretch is in the tally.
 export interface Timer {
 	blockStart?: number
 	done?: number
@@ -17,17 +17,18 @@ export interface Timer {
 	counted?: boolean
 }
 
-// Every field of `T`, each named even when it's undefined.
+// All fields of `T`. The object must name each field, also when its value is undefined.
 type Every<T> = { [K in keyof Required<T>]: T[K] }
 
-// A tick's time, and the person's last input then.
+// The time of a tick, and the last input of the person at that time.
 interface Seen {
 	now: number
 	lastInput: number
 }
 
-// A break, under way or begun at the person's last input. The stretch before it, the set, the last alert and the tally's
-// count are kept for the return, which may find it was none; quiet isn't.
+// A break: the break in progress, or a break that started at the last input of the person. For the time when the person
+// is back, the timer keeps the stretch before the break, the set, the last alert and the tally count. Then, possibly
+// the instance finds that there was no break. Quiet does not stay on.
 export const onBreak = (
 	timer: Timer,
 	{ now, lastInput }: Seen,
@@ -42,8 +43,8 @@ export const onBreak = (
 	counted: timer.counted ?? false,
 })
 
-// What a tick off a break found: the stretch since the last break, the set before it, the last alert, whether it's
-// quiet, and whether the pomodoro of the stretch is in the tally.
+// The data that a tick found when the person is not on a break. It has the stretch since the last break, the set before
+// it and the last alert. It also tells if quiet is on, and if the pomodoro of the stretch is in the tally.
 interface Working extends Seen {
 	blockStart: number
 	done: number
@@ -52,7 +53,8 @@ interface Working extends Seen {
 	counted: boolean
 }
 
-// A tick off a break: the break under way, if any, is over, whether the person came back from it or it was none.
+// A tick when the person is not on a break. If there is a break in progress, it stops: the person is back from it, or
+// it was not a break.
 export const working = (
 	timer: Timer,
 	{ now, lastInput, blockStart, done, alertedAt, quiet, counted }: Working,
@@ -67,7 +69,8 @@ export const working = (
 	counted,
 })
 
-// /pomodoro quiet, on or off. Off, it forgets the last alert, so a break due alerts at once, even within 5 minutes of it.
+// /pomodoro quiet, which starts or stops quiet. When it stops quiet, it removes the time of the last alert. Thus, if it
+// is time for a break, the alert comes immediately, also less than 5 minutes after the last alert.
 export const quietToggled = (timer: Timer, now: number): Timer =>
 	timer.quietAt != null
 		? { ...timer, quietAt: undefined, alertedAt: undefined }

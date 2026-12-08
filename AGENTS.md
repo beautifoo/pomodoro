@@ -2,12 +2,12 @@
 
 ### Issue tracker
 
-GitHub Issues on `beautifoo/pomodoro`, through the `gh` CLI. See `docs/agents/issue-tracker.md`.
+The issues are GitHub Issues on `beautifoo/pomodoro`. Use the `gh` CLI for them. Refer to `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
-The five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+The five default labels are `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human` and `wontfix`. Refer to `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
-Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+This repository has one context: `GLOSSARY.md` and `docs/adr/` at the root of the repository. Refer to `docs/agents/domain.md`.

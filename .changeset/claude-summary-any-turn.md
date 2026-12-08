@@ -2,4 +2,4 @@
 "@beautifoo/claude-pomodoro": patch
 ---
 
-The summary after a check-in is logged even when Claude gives it in a later turn.
+The plugin logs the summary after a check-in, also when Claude gives it in a subsequent turn.

@@ -5,7 +5,7 @@ import { onBreak, quietToggled, type Timer, working } from './timer'
 const T0 = 1_700_000_000_000
 const MINUTE = 60_000
 
-// Every field of the timer, so a new one doesn't compile until it's here too.
+// All the fields of the timer. If the timer gets a new field, the type check fails until you add the field here too.
 const fields = {
 	blockStart: fc.nat(),
 	done: fc.nat({ max: 8 }),
@@ -16,10 +16,11 @@ const fields = {
 	quietAt: fc.nat(),
 	counted: fc.boolean(),
 } as const satisfies { [K in keyof Required<Timer>]: fc.Arbitrary<Timer[K]> }
-// A timer as any version may have stored it, with some of its fields or none; and one with all of them.
+// Two timers: one as a version possibly stored it (with some of its fields or with none), and one with all its fields.
 const stored = fc.record(fields, { requiredKeys: [] })
 const full = fc.record(fields)
-// A tick's time and the person's last input then; off a break, with what the tick found.
+// The time of a tick, and the last input of the person at that time. When there is no break, the tick also has the data
+// that it found.
 const presence = { now: fc.nat(), lastInput: fc.nat() }
 const seen = fc.record(presence)
 const found = fc.record({
@@ -30,7 +31,7 @@ const found = fc.record({
 	quiet: fc.boolean(),
 	counted: fc.boolean(),
 })
-// The timer's fields, in order.
+// The sorted fields of the timer.
 const FIELDS = [
 	'alertedAt',
 	'blockStart',
@@ -152,7 +153,8 @@ test('turning quiet on keeps the last alert and notes when', () => {
 	})
 })
 
-// A timer stored while quiet, and one stored while not, with any other fields.
+// A timer that was stored while quiet was on, and one that was stored while quiet was off, each with random other
+// fields.
 const quiet = stored.map((timer) => ({
 	...timer,
 	quietAt: timer.quietAt ?? T0,

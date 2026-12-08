@@ -3,28 +3,29 @@ import { onBreak, quietToggled, type Timer, working } from './timer'
 
 export type { Timer } from './timer'
 
-// The work-and-break rhythm the pomodoro plugins share. Each agent creates an instance for each session
-// (createInstance), with a host that does its I/O, and passes it the session's events; whatever only one agent does
-// stays in that agent's code (docs/adr/0001). Inside, the rhythm's rules are pure functions: each says what to do, and
-// the instance does it.
+// The sequence of pomodoros and breaks that the two pomodoro plugins use. Each agent makes an instance for each session
+// (createInstance) with a host for the I/O, and passes the session events to it. The code for a task that only one
+// agent does stays in the code of that agent (docs/adr/0001). In this module, pure functions calculate the sequence:
+// each function tells which steps to do, and the instance does them.
 
-// The agent's summary at a check-in, kept for /pomodoro today.
+// The summary that the agent writes at a check-in. The log keeps it for /pomodoro today.
 export interface CheckIn {
 	at: number
 	text: string
 }
-// The tally /pomodoro today counts: a pomodoro when its 25 minutes were up; a break when the person came back, `ms` away
-// after a stretch of `runMs`.
+// An entry of the tally that /pomodoro today counts. A pomodoro entry has the end of its 25 minutes. A break entry has
+// the time when the person was back, the time away (`ms`) and the time between the two breaks (`runMs`).
 export type TallyEntry =
 	| { at: number; kind: 'pomodoro' }
 	| { at: number; kind: 'break'; ms: number; runMs: number }
-// The Claude plugin's plugin.json declares the same defaults.
+// The plugin.json file of the Claude plugin has the same default values.
 export const DEFAULTS = { sound: true, emoji: true }
 export type Settings = Readonly<typeof DEFAULTS>
 
-// The settings in a file's JSON or Claude Code's options, with the defaults for the keys left out or empty; or what's
-// wrong with them in `language`, as Claude Code checks a plugin's options: then neither agent runs the timer. Other
-// keys, such as the timings of an older version, are ignored.
+// The settings from the JSON of a file or the options of Claude Code, with default values for missing or empty keys. If
+// a value is incorrect, the function gives the problems in `language`, from the same check that Claude Code does on
+// plugin options. Then Claude Code and Pi do not run the timer. The function ignores other keys, for example the time
+// settings of a previous version.
 export function settingsFrom(
 	json: unknown,
 	language: Language = 'en',
@@ -37,7 +38,7 @@ export function settingsFrom(
 	const problems: string[] = []
 	for (const key of Object.keys(DEFAULTS) as (keyof Settings)[]) {
 		const value = file[key]
-		// Claude Code's check skips an empty value, then hands it on.
+		// Claude Code does not check an empty value, but passes it to the plugin.
 		if (value === undefined || value === '') continue
 		if (typeof value !== 'boolean') problems.push(text.notBoolean(key))
 		else settings[key] = value
@@ -45,12 +46,13 @@ export function settingsFrom(
 	return problems.length > 0 ? { problems } : (settings as Settings)
 }
 
-// One session's own: the person's last input (undefined: no idle time or prompt yet); whether the last tick saw the
-// person's input; since when the screen is locked, from the first tick that saw it; the check-in now due, the last one
-// sent, and whether the summary it asked for is still to log.
+// The data of one session only. The last input of the person (undefined: no idle time or prompt at this time). If the
+// last tick saw input of the person. The time from which the screen is locked, from the first tick that saw the lock.
+// The check-in to send at this time, and the last check-in that the session sent. If the session waits for the summary
+// that the check-in told the agent to write.
 interface State {
 	lastInput?: number
-	// When the input the last tick saw came, if it saw any.
+	// The time of the input that the last tick saw, if the tick saw input.
 	inputAt?: number
 	lockedSince?: number
 	due?: { key: number; text: string }
@@ -58,8 +60,8 @@ interface State {
 	awaitingSummary: boolean
 }
 
-// A tick, with the stored timer, whether the screen is locked, and macOS's input idle time (undefined: none, as off
-// macOS or over SSH).
+// A tick, with the stored timer, if the screen is locked, and the input idle time of macOS (undefined: no idle time,
+// for example not on macOS or through SSH).
 interface Tick {
 	now: number
 	timer: Timer
@@ -67,29 +69,31 @@ interface Tick {
 	idleMs?: number
 }
 
-// What a tick says to do, in the order to carry it out.
+// An effect of a tick. A tick gives its effects in the sequence in which the instance must do them.
 type Effect =
 	// Store the shared timer.
 	| { type: 'persist'; timer: Timer }
-	// The count, and the warning while a break is due.
+	// The count, and the warning while it is time for a break.
 	| { type: 'show'; label: string; warning?: string }
 	| { type: 'alert'; text: string; mark: string; sound: boolean }
 	// Add these to the tally.
 	| { type: 'tally'; entries: TallyEntry[] }
 
 export const MINUTE = 60_000
-// A pomodoro; the time away that makes a break, and a long one; the pomodoros of a set; how often the alert repeats; the
-// time away after which it's skipped.
+// The length of a pomodoro. The time away for a break, and for a long break. The number of pomodoros in a set. The time
+// after which the alert comes again. The time away after which the alert does not come.
 const POMODORO = 25 * MINUTE
 const SHORT_BREAK = 3 * MINUTE
 const LONG_BREAK = 15 * MINUTE
 const SET = 4
 const REPEAT = 5 * MINUTE
 const AWAY = 2 * MINUTE
-// How often the instance ticks: often enough that a break of just over 3 minutes doesn't fall between two ticks.
+// The time between two ticks of the instance. It is sufficiently short that the ticks find a break of 3 minutes and
+// some seconds.
 export const TICK = 10_000
-// The first minute of the day before `at`'s, local time: the log and the tally keep entries from it, for yesterday's
-// count. Not a fixed 2 days, which miss an hour of yesterday after a 25-hour day.
+// The first minute of the day before the day of `at`, in local time. The log and the tally keep the entries from this
+// time, for the count of yesterday. It is not 2 days before `at`, because then the entries do not include one hour of
+// yesterday after a day of 25 hours.
 const yesterdayStart = (at: number) => {
 	const date = new Date(at)
 	date.setHours(0, 0, 0, 0)
@@ -98,57 +102,58 @@ const yesterdayStart = (at: number) => {
 
 const initial = { awaitingSummary: false } as const satisfies State
 
-// The command that prints macOS's input idle time (about 22 ms), and that time in its output (undefined: none, as off
-// macOS).
+// The command that prints the input idle time of macOS (about 22 ms), and the function that reads that time from its
+// output (undefined: no idle time, for example not on macOS).
 export const IOREG = ['ioreg', '-r', '-c', 'IOHIDSystem', '-d', '1']
 function ioregIdleMs(stdout: string) {
 	const ns = stdout.match(/"HIDIdleTime" = (\d+)/)?.[1]
 	return ns === undefined ? undefined : Number(ns) / 1e6
 }
 
-// The command that says whether the screen is locked (about 24 ms), in its "IOConsoleLocked" key, which Apple doesn't
-// document.
+// The command that tells if the screen is locked (about 24 ms), in its "IOConsoleLocked" key. Apple gives no
+// information about this key.
 export const LOCK = ['ioreg', '-n', 'Root', '-d', '1']
 
-// An alert's chime (macOS).
+// The chime of an alert (macOS).
 export const CHIME = ['afplay', '/System/Library/Sounds/Glass.aiff']
 
-// /pomodoro, which an instance answers, and how the agent lists it in the person's language.
+// /pomodoro, the command that an instance runs, and how the agent shows the command in the language of the person.
 export const COMMAND_NAME = 'pomodoro'
 export const command = (language: Language) => ({
 	name: COMMAND_NAME,
 	description: messages[language].description,
 })
 
-// What every session of the agent shares: the timer, the log of summaries, and the tally.
+// The data that all sessions of the agent read and write: the timer, the log of summaries, and the tally.
 export interface Stored {
 	timer: Timer
 	checkIns: CheckIn[]
 	tally: TallyEntry[]
 }
 
-// What an agent gives an instance to do its I/O with. Each of these is general: what only one agent does stays in
-// that agent's code.
+// The functions that an agent gives an instance for its I/O. Each function is general: the code for a task that only
+// one agent does stays in the code of that agent.
 export interface Host {
 	now: () => Promise<number>
-	// `fn` every `ms`; returns what cancels it.
+	// Calls `fn` at intervals of `ms`, and returns a function that cancels the calls.
 	every: (ms: number, fn: () => void) => () => void
-	// What's stored under `key` (undefined: nothing yet).
-	// ponytail: read-then-write, so two sessions writing a key in the same instant can lose one write (an alert twice, a
-	// pomodoro or a summary missed, quiet undone); an atomic update in the store fixes it
+	// The value that the store keeps for `key` (undefined: no value at this time).
+	// ponytail: read-then-write. If two sessions write a key at the same time, the store can keep only one of the two
+	// writes (the same alert two times, no record of a pomodoro or a summary, or a change to quiet that is not saved). An
+	// atomic update in the store prevents this problem
 	load: <K extends keyof Stored>(key: K) => Promise<Stored[K] | undefined>
 	save: <K extends keyof Stored>(key: K, value: Stored[K]) => Promise<void>
-	// A command's output; a rejection or '' when it can't run, which core takes the same.
+	// The output of a command. If the command cannot run, an error or '', and core sees no difference between the two.
 	run: (argv: readonly string[], timeoutMs?: number) => Promise<string>
-	// The count, and the warning while a break is due.
+	// The count, and the warning while it is time for a break.
 	show: (label: string, warning?: string) => void
-	// The agent's own alert.
+	// The alert of the agent.
 	notify: (text: string, mark: string) => Promise<void>
-	// What the session keeps across a reload, to hand back to createInstance.
+	// The value that the session keeps across a reload, to give to createInstance after the reload.
 	keep: (kept: Kept) => void
 }
 
-// The pomodoro whose check-in the session got. A reload forgets a summary still awaited.
+// The pomodoro of the check-in that the session got. After a reload, the session does not wait for a summary.
 export type Kept = number
 
 // The check-in for the agent, and the line that tells the person.
@@ -158,21 +163,21 @@ interface CheckInNote {
 }
 type MaybeCheckInNote = CheckInNote | null
 
-// One session's: each agent passes it the session's events.
+// The instance of one session. Each agent passes the session events to it.
 export type Instance = {
-	// The clock: only where the count shows.
+	// The clock: only where the agent shows the count.
 	start: () => void
 	stop: () => void
-	// One tick now, as the clock would.
+	// One tick immediately, the same as a tick of the clock.
 	tick: () => Promise<void>
-	// A prompt the person submitted: their own input. The agent's own work isn't the person there.
+	// A prompt that the person sent: input of the person. The work of the agent does not show that the person is there.
 	prompt: () => Promise<void>
-	// On a tool result of the main loop: the check-in once a pomodoro is up, with the line that tells the person. Once per
-	// pomodoro, and none due before the Mac slept.
+	// On a tool result of the main loop: the check-in after a pomodoro is completed, with the line that tells the person.
+	// One time for each pomodoro, and not a check-in that was necessary before the Mac went into sleep.
 	maybeCheckIn: () => Promise<MaybeCheckInNote>
-	// A finished response of the main loop, which may hold the summary.
+	// A completed response of the main loop. It can contain the summary.
 	reply: (text: string) => Promise<void>
-	// What /pomodoro prints for `args`.
+	// The output of /pomodoro for `args`.
 	command: (args: string) => Promise<string>
 }
 
@@ -190,15 +195,15 @@ export function createInstance(
 		...initial,
 		sentKey: typeof options.kept === 'number' ? options.kept : undefined,
 	}
-	// What ends the clock.
+	// The function that stops the clock.
 	let cancelClock: (() => void) | undefined
 	let isStopped = false
 	const isRunning = () => cancelClock != null && !isStopped
-	// When the last tick began. A sleeping Mac stops the clock, so the first event after it wakes can come before the
-	// first tick: then the tick comes first, so it finds the break from the input before the sleep, and a check-in due
-	// before it isn't sent.
+	// The time when the last tick started. The clock stops during a sleep of the Mac. Thus, after the sleep, the first
+	// event can come before the first tick. Then the tick runs first. It finds the break from the input before the sleep,
+	// and the instance does not send a check-in that was necessary before the sleep.
 	let lastTickAt = 0
-	// A tick whose failure the next one retries.
+	// A tick. If the tick fails, the next tick tries again.
 	const tryTick = async () => {
 		try {
 			await runTick()
@@ -211,14 +216,15 @@ export function createInstance(
 		if (isRunning() && now - lastTickAt >= SHORT_BREAK) await tryTick()
 	}
 
-	// The agent's alert, then the chime.
+	// The alert of the agent, then the chime.
 	async function alert(text: string, hasSound: boolean, mark: string) {
 		await host.notify(text, mark).catch(() => {})
-		// Ghostty shows the banner of the tab in front for a few seconds only, and a Focus silences it; not a chime.
+		// Ghostty shows the banner of the tab that is in front for only some seconds, and a Focus prevents the banner. The
+		// chime does not have these problems.
 		if (hasSound) await host.run(CHIME).catch(() => {})
 	}
 
-	// A command's output, '' when it can't run.
+	// The output of a command, or '' if the command cannot run.
 	const output = async (argv: readonly string[]) => {
 		try {
 			return await host.run(argv, 5_000)
@@ -230,8 +236,8 @@ export function createInstance(
 	async function runTick() {
 		const now = await host.now()
 		lastTickAt = now
-		// ioreg sees the console's input, not an SSH session's. Where it gives nothing (not macOS) the person's prompts stand
-		// in, and nothing is locked.
+		// ioreg sees the input of the console, not the input of an SSH session. Where ioreg gives no output (not macOS), the
+		// prompts of the person are the only input, and there is no lock.
 		const idleMs = remote ? undefined : ioregIdleMs(await output(IOREG))
 		const isLocked =
 			idleMs != null && (await output(LOCK)).includes('"IOConsoleLocked" = Yes')
@@ -248,7 +254,7 @@ export function createInstance(
 		)
 		state = next.state
 		for (const effect of next.effects) {
-			// A tick still under way when the instance stopped carries out nothing more: its session is gone.
+			// If the instance stopped during the tick, the tick does not do its remaining effects, because its session stopped.
 			if (isStopped) return
 			if (effect.type === 'persist') await host.save('timer', effect.timer)
 			else if (effect.type === 'show') host.show(effect.label, effect.warning)
@@ -260,7 +266,7 @@ export function createInstance(
 		}
 	}
 
-	// The tally with `entries` added, less the entries from before yesterday.
+	// Adds `entries` to the tally, and removes the entries from before yesterday.
 	async function tally(now: number, entries: TallyEntry[]) {
 		const stored = (await host.load('tally')) ?? []
 		await host.save('tally', [
@@ -269,15 +275,15 @@ export function createInstance(
 		])
 	}
 
-	// Quiet on or off for every session of the agent, then a tick at once: the count says so, and off, a break due alerts
-	// now, even within 5 minutes of the last alert. After a sleep the tick comes first, so the gap doesn't end quiet just
-	// turned on.
+	// Starts or stops quiet for all sessions of the agent, then runs a tick immediately: the count shows the change. When
+	// quiet stops and it is time for a break, the alert comes immediately, also less than 5 minutes after the last alert.
+	// After a sleep, the tick runs first. Thus, the gap does not stop the quiet that the command starts.
 	async function toggleQuiet() {
 		await catchUp()
 		const now = await host.now()
 		const timer = quietToggled((await host.load('timer')) ?? {}, now)
 		await host.save('timer', timer)
-		// Only where the clock runs, which is where the count shows.
+		// Only where the clock runs, which is where the agent shows the count.
 		if (isRunning()) await tryTick()
 		return timer.quietAt != null
 			? messages[language].quietOn
@@ -293,7 +299,7 @@ export function createInstance(
 	return {
 		start() {
 			if (cancelClock !== undefined || isStopped) return
-			// ponytail: ticks per open session; share them across sessions if many sessions matter
+			// ponytail: ticks for each open session. If many sessions are important, make all sessions use the same ticks
 			void tryTick()
 			cancelClock = host.every(TICK, () => void tryTick())
 		},
@@ -341,8 +347,8 @@ export function createInstance(
 	}
 }
 
-// Whether to sum up, and when, is the agent's call: nothing stops it or asks the person anything. At the end of a set,
-// the long break.
+// The agent makes the decision if and when to write a summary. The note does not stop the agent and does not give the
+// person a decision to make. At the end of a set, the note tells about the long break.
 const check = (minutes: number, isSetUp: boolean) =>
 	`[Pomodoro] It is ${minutes} minutes since the user's last break. Continue the task. ` +
 	'If it helps the user, include a short summary of the session in your next reply. In the summary, tell if the ' +
@@ -351,11 +357,12 @@ const check = (minutes: number, isSetUp: boolean) =>
 		? 'Tell the user to start a break of 15 to 30 minutes. The user completed a set of 4 pomodoros.'
 		: 'Tell the user to start a break.')
 
-// 🍅 before a line, unless the setting turns it off; `word` stands in where the line needs a name to make sense.
+// 🍅 before a line, unless the setting is off. If the setting is off, `word` replaces 🍅 where the line is not
+// clear without a name.
 const tomato = (settings: Settings, word = '') =>
 	settings.emoji ? '🍅 ' : word
 
-// Exported for its tests, which read the state an instance keeps to itself.
+// This module exports it for its tests, which read the `State` that only the instance can see.
 export function tick(
 	previous: State,
 	{ now, timer, isLocked, idleMs }: Tick,
@@ -363,52 +370,57 @@ export function tick(
 	language: Language,
 ): { state: State; effects: Effect[] } {
 	const text = messages[language]
-	// The lock, kept from the first tick that saw it.
+	// The time of the lock. The instance keeps it from the first tick that saw the lock.
 	const lockedSince = isLocked ? (previous.lockedSince ?? now) : undefined
-	// A gap is a break's length with no tick: the machine slept or no session was open. Like a break, it ends quiet. The
-	// last tick comes at most 10 seconds before the lid closes, so a shorter sleep is no gap.
-	// ponytail: no session open counts from the last tick; store when a session ends if that matters
+	// A gap is the length of a break with no tick: the computer was in sleep, or no session was open. A gap stops quiet,
+	// as a break does. The last tick comes not more than 10 seconds before the lid closes. Thus, a shorter sleep is not a
+	// gap.
+	// ponytail: the time with no session open starts at the last tick. If that is important, store the time when a session
+	// stops
 	const isGap = timer.seenAt == null || now - timer.seenAt >= SHORT_BREAK
-	// The person's input since about the last tick, not under the lock screen (a fumbled password, the password itself).
-	// With a second to spare, so a jiggler's nudge or a key is new at one tick only.
+	// The input of the person since approximately the last tick, but not on the lock screen (an incorrect password, or the
+	// correct password). The limit is 1 second less than the time between two ticks. Thus, only one tick sees the movement
+	// of a jiggler or a key as new.
 	const inputAt =
 		idleMs != null && idleMs < TICK - 1_000 && !isLocked
 			? now - idleMs
 			: undefined
-	// The input the previous tick saw, when this one sees some too, not across a gap: the first of two in a row.
+	// The input that the previous tick saw, if this tick also sees input, but not across a gap. It is the first input of
+	// two ticks in a row.
 	const firstAt = inputAt != null && !isGap ? previous.inputAt : undefined
 	const state = {
 		...previous,
 		lockedSince,
 		inputAt,
-		// Input counts once two ticks in a row saw it, so a stray key doesn't; on a first install, at once. After a lock,
-		// the second unlocked tick that sees input reads the return.
+		// Input counts when two ticks in a row saw it. Thus, one accidental key does not count. On a first installation,
+		// input counts immediately. After a lock, the second unlocked tick that sees input finds that the person is back.
 		...(inputAt != null &&
 			(firstAt != null || timer.lastInput == null) && {
 				lastInput: Math.max(previous.lastInput ?? 0, inputAt),
 			}),
 	}
-	// Quiet lasts a set from when it began, 4 pomodoros and the 3 short breaks between, so one forgotten after a meeting
-	// ends by itself.
+	// Quiet continues for the length of a set from its start: 4 pomodoros and the 3 short breaks between them. Thus, if
+	// the person does not stop quiet after a meeting, quiet stops automatically.
 	const { quietAt } = timer
 	const isQuiet =
 		quietAt != null &&
 		!isGap &&
 		now < quietAt + SET * POMODORO + (SET - 1) * SHORT_BREAK
-	// The person's last input, from ioreg's idle time and the prompts they send; without the idle time, the prompts alone.
-	// The latest any session has seen, so an idle session can't end the pomodoro another one is working in. The agent's
-	// own work isn't the person there: a break may be under way while it runs. While quiet the person is there until the
-	// screen locks: sitting still in a call is no break, however long, and only a lock held for a break's length is one.
+	// The last input of the person, from the idle time of ioreg and the prompts that the person sends. Without the idle
+	// time, only the prompts. The last input from all sessions. Thus, an idle session cannot stop the pomodoro of a
+	// different session that the person uses. The work of the agent does not show that the person is there: a break can
+	// occur while the agent runs. While quiet is on, the person is there until the screen locks. Thus, in a call, a long
+	// time without input is not a break. Only a lock that continues for the length of a break is a break.
 	const lastInput = Math.max(
 		timer.lastInput ?? 0,
 		state.lastInput ?? 0,
 		isQuiet ? (lockedSince ?? now) : 0,
 	)
-	// Time since the person was last there. A lock starts the time away at once.
+	// The time since the person was there for the last time. A lock starts the time away immediately.
 	const idle =
 		now - Math.min(lastInput, lockedSince ?? Number.POSITIVE_INFINITY)
 
-	// The break began at the person's last input.
+	// The break started at the last input of the person.
 	if (idle >= SHORT_BREAK)
 		return {
 			state: { ...state, due: undefined },
@@ -425,29 +437,33 @@ export function tick(
 		}
 	const effects: Effect[] = []
 
-	// The break this tick ends, from when it began: the one found, or a gap from the person's last input before it.
+	// The start of the break that this tick stops: the break that a tick found, or a gap. A gap starts at the last input
+	// of the person before the gap.
 	const leftAt =
 		timer.breakStart ?? (isGap ? (timer.lastInput ?? timer.seenAt) : undefined)
 	let blockStart = timer.blockStart ?? now
 	let done = timer.done ?? 0
-	// Whether the stretch's pomodoro is in the tally (0.7.0 kept a count).
+	// If the pomodoro of the stretch since the last break is in the tally (0.7.0 kept a count).
 	let isCounted = Boolean(timer.counted)
 	const entries: TallyEntry[] = []
 	if (leftAt !== undefined) {
-		// Back at the input the first of the two ticks saw, under a tick after they came back, so the wait for the second
-		// doesn't make the break longer. Else at the person's latest presence, such as a prompt.
+		// The person is back at the input that the first of the two ticks saw. This input occurred less than one tick after
+		// the end of the break. Thus, the wait for the second tick does not make the break longer. If not, the person is back
+		// at the last time that the person was there, for example at a prompt.
 		const backAt = firstAt ?? now - idle
-		// Less than a break's length away is no break: a gap can begin after the person's last input. Then the stretch goes
-		// on, as if none was found.
+		// A time away that is shorter than a break is not a break, because a gap can start after the last input of the
+		// person. Then the stretch since the last break continues, as if the instance found no break.
 		if (backAt - leftAt >= SHORT_BREAK) {
-			// The pomodoro up before the break counts, one cut short doesn't; a long break starts a new set. A break that
-			// began before any input of the person (at 0: no idle time or prompt yet) began long ago.
+			// The pomodoro that was completed before the break counts, but not a pomodoro that the break stopped before its end.
+			// A long break starts a new set. A break that started before the first input of the person (at 0: no idle time or
+			// prompt at that time) started a long time before.
 			const away = backAt - leftAt
 			const runMs = Math.max(0, leftAt - blockStart)
 			const isUpBefore = runMs >= POMODORO
 			done = away >= LONG_BREAK ? 0 : done + (isUpBefore ? 1 : 0)
-			// Into the tally: the pomodoro if no tick saw it up (the lid closed right after it), and the break, unless it
-			// began before any input, which has no length to tell. The new stretch's isn't in yet.
+			// These go into the tally: the pomodoro if no tick saw it completed (the lid closed immediately after it), and the
+			// break if it started after the first input. A break before the first input has no length to show. The pomodoro of
+			// the new stretch is not in the tally at this time.
 			if (isUpBefore && !isCounted)
 				entries.push({ at: blockStart + POMODORO, kind: 'pomodoro' })
 			if (leftAt !== 0)
@@ -458,20 +474,23 @@ export function tick(
 	}
 	const worked = now - blockStart
 	const minutes = Math.floor(worked / MINUTE)
-	// A pomodoro goes into the tally once the person's own input is 25 minutes in, by the first session to tick then: one
-	// up after they left is cut short by the break, as the set counts it.
+	// A pomodoro goes into the tally when the input of the person is 25 minutes after the start of the stretch. The first
+	// session that ticks at that time adds it. If the pomodoro is completed only after the last input of the person, the
+	// break stopped it before its end, as in the set.
 	const isUp = lastInput - blockStart >= POMODORO
 	if (isUp && !isCounted)
 		entries.push({ at: blockStart + POMODORO, kind: 'pomodoro' })
-	// Once a pomodoro is up, a break is due, except while quiet: then the count goes on, but nothing asks for one, the
-	// alert, the warning or the notes to the agent.
+	// After a pomodoro is completed, it is time for a break, but not while quiet is on. Then the count continues, but the
+	// alert, the warning and the notes to the agent do not tell about a break.
 	const isDue = worked >= POMODORO && !isQuiet
-	// The pomodoro under way in the set: the next starts only after a break, so one that's up holds at 25 minutes until
-	// then. Once it's up, whether the set is: from the fourth on, until a long break.
+	// The pomodoro in progress in the set. The next pomodoro starts only after a break. Thus, a completed pomodoro stays
+	// at 25 minutes until the break. After the pomodoro is completed: if the set is completed, from the fourth pomodoro
+	// until a long break.
 	const position = done + 1
 	const isSetUp = position >= SET
 	const alertedAt = timer.alertedAt ?? 0
-	// Not once the person has been away a while, nor while the screen is locked: that may be the break already under way.
+	// No alert after the person is away for some time, and no alert while the screen is locked. Possibly, the person is on
+	// the break at this time.
 	const shouldAlert =
 		isDue &&
 		idle < AWAY &&
@@ -507,16 +526,18 @@ export function tick(
 			sound: settings.sound,
 		})
 	if (entries.length > 0) effects.push({ type: 'tally', entries })
-	// One check-in per pomodoro, so per stretch, once it's up and until a break, keyed by when it ends, except while quiet.
+	// One check-in for each pomodoro, thus for each stretch, after the pomodoro is completed and until a break, but not
+	// while quiet is on. Its key is the end of the pomodoro.
 	const due = isDue
 		? { key: blockStart + POMODORO, text: check(minutes, isSetUp) }
 		: undefined
 	return { state: { ...state, due }, effects }
 }
 
-// The check-in rides a tool result of the main loop, once per pomodoro. It counts as sent from here, so two tool results
-// at once can't both carry it. A check-in's key only grows, and one kept by 0.7.0, which gave one every 25 minutes, can
-// be later in the same stretch: none is given again for it.
+// The check-in goes on a tool result of the main loop, one time for each pomodoro. From this point, it counts as sent.
+// Thus, if two tool results come at the same time, only one of them transmits it. The key of a check-in only increases.
+// A key that 0.7.0 kept can be a subsequent time in the same stretch, because 0.7.0 gave a check-in each 25 minutes.
+// Then the instance does not give one more check-in for that stretch.
 const noted = (
 	state: State,
 ): {
@@ -531,15 +552,17 @@ const noted = (
 	}
 }
 
-// The summary can come in any response after the check-in, mid-task or in a later turn: the first one is logged.
+// The summary can come in one of the responses after the check-in, during a task or in a subsequent turn. The instance
+// logs the first summary.
 function summed(state: State, text: string): { state: State; log?: string } {
 	const found = state.awaitingSummary ? summary(text) : undefined
 	if (found === undefined) return { state }
 	return { state: { ...state, awaitingSummary: false }, log: found }
 }
 
-// The summary the note asks for: the first paragraph of a reply that starts with "Pomodoro:", with markdown around the
-// label (**Pomodoro:**) or a word before its colon (Pomodoro check-in:) allowed. Undefined: the agent didn't sum up.
+// The summary that the note tells the agent to write: the first paragraph of a reply that starts with "Pomodoro:".
+// Markdown around the label (**Pomodoro:**) or a word before its colon (Pomodoro check-in:) is permitted. Undefined:
+// the agent did not write a summary.
 const summary = (reply: string) =>
 	reply
 		.split(/\n\s*\n/)
@@ -548,15 +571,16 @@ const summary = (reply: string) =>
 		.replaceAll('**', '')
 		.trim()
 
-// The log with `entry` added, its text cut to 4,000 characters, less the entries from before yesterday.
+// Adds `entry` to the log, with its text cut to 4,000 characters, and removes the entries from before yesterday.
 const logged = (log: CheckIn[], entry: CheckIn): CheckIn[] => [
 	...log.filter((c) => c.at >= yesterdayStart(entry.at)),
 	{ ...entry, text: entry.text.slice(0, 4_000) },
 ]
 
-// The day's tally, at local time, then its check-ins of the day. Long breaks count after a pomodoro of the day, so the
-// night before the first doesn't; a stretch counts on the day it ended, and the one under way (or just ended by the
-// break under way) while a tick has seen it lately.
+// The tally of the day, in local time, then the check-ins of the day. A long break counts only after a pomodoro of the
+// day. Thus, the time before the first pomodoro of the day does not count. A stretch counts on the day that it stopped.
+// The stretch in progress (or the stretch that the break in progress stopped) counts if a tick saw it a short time
+// before.
 function today(
 	{
 		tally,
@@ -596,7 +620,7 @@ function today(
 							b.ms >= LONG_BREAK &&
 							todays.some((p) => p.at < b.at),
 					).length,
-					// The stretches 5 minutes or more past their pomodoro, the one under way too.
+					// The stretches that continue 5 minutes or more after the end of their pomodoro, also the stretch in progress.
 					late: stretches.filter((ms) => ms >= POMODORO + REPEAT).length,
 					longest: Math.floor(Math.max(0, ...stretches) / MINUTE),
 				})

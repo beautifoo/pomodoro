@@ -2,4 +2,4 @@
 "@beautifoo/pi-pomodoro": patch
 ---
 
-The summary after a check-in is logged even when the agent gives it in a later run.
+The extension logs the summary after a check-in, also when the agent gives it in a subsequent run.

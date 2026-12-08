@@ -2,4 +2,4 @@
 "@beautifoo/pi-pomodoro": minor
 ---
 
-The agent no longer gets a note 5 minutes before a pomodoro ends. The check-in when it is up stays.
+This version removes the note that the agent got 5 minutes before the end of a pomodoro. The check-in at the end of the pomodoro stays.

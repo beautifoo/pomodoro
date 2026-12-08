@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import fc from 'fast-check'
 import { LANGUAGES, type Language, languageOf, messages } from './messages'
 
-// A Mac whose preferred languages, as `defaults` prints them, are `output`; any other command prints nothing.
+// A Mac where `defaults` prints `output` for the preferred languages. All other commands print an empty string.
 const mac =
 	(output: string) =>
 	async (argv: readonly string[]): Promise<string> =>
@@ -16,9 +16,9 @@ test.each([
 	['pt-BR', 'pt'],
 	['русский', 'ru'],
 	['中文', 'zh'],
-	['Brazilian Portuguese', 'pt'], // the first word that names one
+	['Brazilian Portuguese', 'pt'], // the first name of one of the 8 languages
 	['Chinese (Simplified)', 'zh'],
-	['japanese', 'en'], // set but not one of ours
+	['japanese', 'en'], // a setting that is not one of the 8 languages
 ] as const)(
 	"Claude Code's setting %p comes before the Mac's language",
 	async (setting, language) => {
@@ -28,13 +28,13 @@ test.each([
 	},
 )
 
-// `defaults` quotes only a code with more than letters in it.
+// `defaults` puts quotation marks only around a code that has a character that is not a letter.
 test.each([
 	[undefined, '(\n    "zh-Hans-CH",\n    "en-US"\n)', 'zh'],
 	[undefined, '(\n    it,\n    "en-US"\n)', 'it'],
 	[undefined, '(\n    de\n)', 'de'],
-	['', '(\n    "fr-CH"\n)', 'fr'], // empty is unset
-	[42, '(\n    es\n)', 'es'], // so is anything but text
+	['', '(\n    "fr-CH"\n)', 'fr'], // an empty string is the same as no setting
+	[42, '(\n    es\n)', 'es'], // a value that is not a string is also the same as no setting
 	[undefined, '(\n    ja\n)', 'en'],
 	[undefined, 'garbage', 'en'],
 ] as const)(
@@ -44,7 +44,7 @@ test.each([
 	},
 )
 
-// Off macOS, or when `defaults` fails, `run` rejects.
+// On a platform that is not macOS, or when `defaults` fails, `run` rejects.
 test.each([
 	['Deutsch', 'de'],
 	[undefined, 'en'],
@@ -63,7 +63,7 @@ test('any setting and any Mac read as one of the 8 languages', async () => {
 	await fc.assert(
 		fc.asyncProperty(
 			fc.anything(),
-			// What `defaults` prints for a first code, anything else, or nothing it can run.
+			// The output of `defaults` for a first code, a different string, or no command that it can run.
 			fc.option(
 				fc.oneof(
 					fc.string().map((code) => `(\n    "${code}"\n)`),
@@ -91,7 +91,7 @@ const DAY = {
 	longest: 75,
 }
 
-// What each language says, one of each.
+// One example of each message, in the given language.
 const said = (language: Language) => {
 	const text = messages[language]
 	return [
@@ -129,7 +129,7 @@ test.each([...LANGUAGES])('%s says nothing empty', (language) => {
 	expect(said(language).filter((text) => text.trim() === '')).toEqual([])
 })
 
-// Each language says everything in its own words, not in English's.
+// For each language, all the messages are different from the English messages.
 test.each(LANGUAGES.filter((language) => language !== 'en'))(
 	'%s says nothing as English says it',
 	(language) => {
@@ -170,7 +170,7 @@ test('Chinese and French read naturally', () => {
 	expect(fr.today(DAY)).toEndWith(', record sans pause 75 min')
 })
 
-// One, few and many: 1, 21; 2, 22; 5, 11, 25.
+// The numbers 1 and 21 use `one`, 2 and 22 use `few`, and 5, 11 and 25 use `many`.
 test('Russian has a form for one, a few and many', () => {
 	const word = (minutes: number) => messages.ru.alert(minutes).split(' ')[1]
 	expect(new Set([word(1), word(2), word(5)]).size).toBe(3)

@@ -1,4 +1,4 @@
-// What the person reads, by language. The notes to the agent stay in English, in index.ts.
+// The messages that the person reads, in each language. The notes to the agent stay in English, in index.ts.
 
 export const LANGUAGES = [
 	'en',
@@ -13,12 +13,12 @@ export const LANGUAGES = [
 export type Language = (typeof LANGUAGES)[number]
 
 export type Messages = {
-	// The /pomodoro command's description, and its usage line.
+	// The description of the /pomodoro command, and the line that shows how to use it.
 	description: string
 	usage: string
-	// /pomodoro today's first line: the day's pomodoros, yesterday's, the long breaks, the late breaks (5 minutes or more
-	// after a pomodoro was up) and the longest stretch without a break in minutes, after `mark` (the 🍅 or nothing); or
-	// that no pomodoro has counted today.
+	// The first line of /pomodoro today, after `mark` (the 🍅 or an empty string). It shows the pomodoros of the day and
+	// of yesterday, the long breaks, and the late breaks (5 minutes or more after the end of a pomodoro). It also shows
+	// the longest stretch without a break, in minutes. Or, the line that tells that no pomodoro counted today.
 	today: (day: {
 		mark: string
 		pomodoros: number
@@ -28,24 +28,26 @@ export type Messages = {
 		longest: number
 	}) => string
 	noPomodoros: string
-	// The label while on a break; the count, of the pomodoro under way in the set of 4 and the minutes into it; the
-	// warning once a pomodoro is up, and the alert, each with the minutes since the last break, asking for the long break
-	// at the end of a set.
+	// The label during a break. The count: the pomodoro in progress in the set of 4, and the minutes since its start. The
+	// warning after a pomodoro is completed, and the alert. Each has the minutes since the last break, and tells the
+	// person to start the long break at the end of a set.
 	onABreak: string
 	count: (position: number, minutes: number) => string
 	due: (minutes: number) => string
 	dueLong: (minutes: number) => string
 	alert: (minutes: number) => string
 	alertLong: (minutes: number) => string
-	// The word before the count while quiet, and what /pomodoro quiet says as it turns quiet on, and off.
+	// The word before the count while quiet is on, and the messages that /pomodoro quiet shows when it starts quiet and
+	// when it stops quiet.
 	quiet: string
 	quietOn: string
 	quietOff: string
-	// Once the check-in went out.
+	// After the check-in went to the agent.
 	notice: string
-	// Claude Code's /config rows for the two settings.
+	// The rows for the two settings in the /config of Claude Code.
 	settings: Record<'sound' | 'emoji', { label: string; description: string }>
-	// Pi's line when the settings file is wrong, with what's wrong and the file; each thing that can be.
+	// The line that Pi shows when the settings file is incorrect, with the problems and the file. Then each possible
+	// problem.
 	off: (problems: string[], path: string) => string
 	notObject: string
 	notBoolean: (key: string) => string
@@ -53,7 +55,7 @@ export type Messages = {
 	notJson: string
 }
 
-// `count` and its noun in the form the number takes in `locale`: `one` and `other`, and Russian's `few` (2 to 4, 22 to
+// `count` and the correct noun for that number in `locale`: `one` and `other`, and the Russian `few` (2 to 4, 22 to
 // 24…) and `many` (0, 5 to 20, 25…).
 const plural = (
 	locale: string,
@@ -261,8 +263,8 @@ const es: Messages = {
 	notJson: 'el archivo no es un JSON válido',
 }
 
-// Brazilian Portuguese. Its plurals follow Portugal's rule, which puts 0 with the plural ("0 pausas"), as Brazilian apps
-// do.
+// Brazilian Portuguese. Its plurals follow the rule of Portugal, which puts 0 with the plural ("0 pausas"), as
+// Brazilian apps do.
 const pt: Messages = {
 	description:
 		'Mostra os pomodoros e check-ins de hoje, ou liga e desliga o modo silêncio para pausar os alertas durante uma reunião.',
@@ -303,7 +305,7 @@ const pt: Messages = {
 	notJson: 'o arquivo não é um JSON válido',
 }
 
-// The minutes, in the form each number takes.
+// The minutes, with the correct noun for each number.
 const ruMinutes = (minutes: number) =>
 	plural('ru', minutes, {
 		one: 'минута',
@@ -403,10 +405,10 @@ export const messages: Record<Language, Messages> = {
 	zh,
 }
 
-// The command that prints the Mac's preferred languages, first first.
+// The command that prints the preferred languages of the Mac, with the first language first.
 const APPLE_LANGUAGES = ['defaults', 'read', '-g', 'AppleLanguages'] as const
 
-// A language's code, its English name and its own name, as a person may write it.
+// The code of a language, its English name, and its name in that language, as a person can write it.
 const NAMES: Record<Language, string[]> = {
 	en: ['en', 'english'],
 	it: ['it', 'italian', 'italiano'],
@@ -418,8 +420,8 @@ const NAMES: Record<Language, string[]> = {
 	zh: ['zh', 'chinese', '中文', '汉语', '简体中文', '繁體中文'],
 }
 
-// The language a name or a code stands for, by its first word that's one of ours (en-US, pt_BR, Brazilian Portuguese,
-// Chinese (Simplified)); undefined: none is.
+// The language of a name or a code, from its first word that is the code or name of a language in `LANGUAGES` (en-US,
+// pt_BR, Brazilian Portuguese, Chinese (Simplified)). Undefined: no word is.
 function named(name: string): Language | undefined {
 	const words = name.toLowerCase().split(/[^\p{L}]+/u)
 	for (const word of words) {
@@ -428,9 +430,10 @@ function named(name: string): Language | undefined {
 	}
 }
 
-// Claude Code's free-text `language` setting; else the Mac's first preferred language (`defaults` output, an old-style
-// plist, which quotes a code only when it has more than letters: (it, "en-US")); else English. A setting that's set but
-// not one of ours is English, not the Mac's.
+// The free-text `language` setting of Claude Code. If there is no setting, the first preferred language of the Mac (the
+// `defaults` output, an old-style plist, which puts a code in quotes only when the code has more than letters: (it,
+// "en-US")). If not, English. A setting with a value that is not in `LANGUAGES` gives English, not the language of the
+// Mac.
 function languageFrom(setting: unknown, appleLanguages: string): Language {
 	if (typeof setting === 'string' && setting.trim() !== '')
 		return named(setting) ?? 'en'
@@ -438,8 +441,8 @@ function languageFrom(setting: unknown, appleLanguages: string): Language {
 	return (first === undefined ? undefined : named(first)) ?? 'en'
 }
 
-// The language the person reads: the agent's own setting (Claude Code's `language`; Pi has none), else the Mac's, which
-// `run` reads.
+// The language that the person reads: the setting of the agent (`language` in Claude Code, no setting in Pi). If not,
+// the language of the Mac, which `run` reads.
 export const languageOf = async (
 	setting: unknown,
 	run: (argv: readonly string[], timeoutMs?: number) => Promise<string>,

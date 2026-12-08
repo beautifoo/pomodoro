@@ -1,8 +1,10 @@
 # Core carries out its own effects through a host
 
-Core was a pure `step()` that returned effects as data, and each agent carried them out with its own APIs: core never saw an agent's API, with no host and no adapters. Both agents then repeated the same handling of the tick, the shared timer, idle time, the watcher and the log, and the copies drifted apart: only Pi cancelled the pending wake, so with 1-minute breaks Claude Code's ticks grew by one every minute, and only Pi joined a line of the watcher's output that came in two pieces. So core now exports `createInstance(host, options)`, one instance per session. Each agent hands it a host of general capabilities (the clock, the store, running a command, its repository, how it shows the count, its own alert, a plain toast, a value kept across a reload) and passes its events to the instance. The rhythm's rules stay pure functions inside core, core still never sees an agent's API, and whatever only one agent does stays in that agent's code.
+Core was a pure `step()` that returned effects as data. Each agent did these effects with its APIs, and core did not see the API of an agent: there was no host and no adapter. Thus, the two agents had the same code for the tick, the shared timer, the idle time, the watcher and the log, and the two copies became different. Only Pi canceled the pending wake. Thus, with breaks of 1 minute, the ticks of Claude Code increased by one each minute. Also, only Pi joined a line of watcher output that came in two pieces.
+
+The decision: core exports `createInstance(host, options)`, one instance for each session. Each agent gives it a host of general functions (the clock, the store, command runs, its repository, how it shows the count, the alert of the agent, a plain toast, a value that a reload keeps). The agent also passes its events to the instance. The rules of the rhythm stay pure functions in core. As before, core does not see the API of an agent. A function that only one agent has stays in the code of that agent.
 
 ## Considered Options
 
-- **Effects as data only**, as before: every rule about carrying out an effect lived in both agents, and the copies had already drifted.
-- **A host of specific actions** (read the idle time, play the chime): the macOS commands are the same for both agents, so they belong in core, not in each host.
+- **Effects as data only**, as before: each rule about how to do an effect was in the two agents, and the two copies were different before this decision.
+- **A host of specific actions** (read the idle time, play the chime): the macOS commands are the same for the two agents. Thus, they must be in core, not in each host.

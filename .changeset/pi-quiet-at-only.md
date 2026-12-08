@@ -2,4 +2,4 @@
 "@beautifoo/pi-pomodoro": patch
 ---
 
-Quiet turned on with 0.4.0 and still on ends when you update.
+When you update, quiet stops if you set it on with 0.4.0 and it is on at that time.

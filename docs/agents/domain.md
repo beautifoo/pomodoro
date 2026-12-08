@@ -1,17 +1,17 @@
 # Domain Docs
 
-How the engineering skills should consume this repo's domain documentation when exploring the codebase.
+This file tells the engineering skills how to use the domain documents of this repository when they examine the code.
 
-## Before exploring, read these
+## Read these files first
 
-- **`GLOSSARY.md`** at the repo root.
-- **`docs/adr/`**: read ADRs that touch the area you're about to work in.
+- **`GLOSSARY.md`** at the root of the repository.
+- **`docs/adr/`**: read the ADRs about the area where you work.
 
-If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them lazily when terms or decisions actually get resolved.
+If one of these files is not there, **continue, and do not tell the user**. Do not recommend that you make the file before it is necessary. The `/domain-modeling` skill (`/grill-with-docs` and `/improve-codebase-architecture` start it) makes these files only when the project makes a decision, for example about a term.
 
 ## File structure
 
-Single-context repo:
+This repository has one context:
 
 ```
 /
@@ -28,14 +28,14 @@ Single-context repo:
     └── pi/
 ```
 
-## Use the glossary's vocabulary
+## Use the words of the glossary
 
-When your output names a domain concept (in an issue title, a refactor proposal, a hypothesis, a test name), use the term as defined in `GLOSSARY.md`. Don't drift to synonyms the glossary explicitly avoids.
+When your output gives the name of a domain concept (in an issue title, a refactor proposal, a hypothesis, or a test name), use the term that `GLOSSARY.md` gives. Do not use a synonym that the glossary tells you not to use.
 
-If the concept you need isn't in the glossary yet, that's a signal: either you're inventing language the project doesn't use (reconsider) or there's a real gap (note it for `/domain-modeling`).
+If the glossary does not have the concept that is necessary for you, there are two possible causes. Possibly you use words that the project does not use (think again). Or the glossary has a gap (record it for `/domain-modeling`).
 
-## Flag ADR conflicts
+## Tell about differences from an ADR
 
-If your output contradicts an existing ADR, surface it explicitly rather than silently overriding:
+If your output does not agree with an ADR, do not ignore the ADR. Tell the user clearly, as in this example:
 
 > _Contradicts ADR-0001 (core carries out its effects through a host), but worth reopening because…_

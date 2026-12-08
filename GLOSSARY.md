@@ -1,100 +1,100 @@
 # Pomodoro
 
-A break reminder inside coding agents: once a pomodoro is up, it alerts the person and gives the agent a check-in, so it can sum up the session if that helps.
+A tool in coding agents that tells the person to start breaks. At the end of a pomodoro, it gives an alert to the person and a check-in to the agent. The agent can then give a summary of the session, if this helps.
 
 ## Language
 
 ### Time
 
 **Pomodoro**:
-25 minutes at the computer, the Pomodoro Technique's unit; it counts once its 25 minutes are up, and one cut short by a break doesn't. The next starts only after a break: until one, the pomodoro that's up holds.
+25 minutes at the computer, the unit of the Pomodoro Technique. A pomodoro counts at the end of its 25 minutes. If a break stops it before that, it does not count. The next pomodoro starts only after a break. Until a break occurs, the pomodoro stays at its end.
 _Avoid_: block, work block, work period
 
 **Set**:
-Four pomodoros, the first after a long break; once the fourth is up, a long break is due.
+Four pomodoros. The first pomodoro of a set starts after a long break. At the end of the fourth pomodoro, it is time for a long break.
 
 **Break**:
-3 minutes or more away: with no input, though the agent may be at work, with the screen locked, or in a gap. Its length runs from the person's own last input; the next pomodoro starts once the person is back.
+3 minutes or more away from the computer: with no input (also when the agent runs), with the screen locked, or in a gap. The length of a break starts at the last input of the person. The next pomodoro starts when the person is back.
 
 **Short break**:
-A break of 3 up to 15 minutes, the paper's 3 to 5 and longer; the set carries on.
+A break of 3 up to 15 minutes: the 3 to 5 minutes of the paper, and longer. The set continues.
 
 **Long break**:
-A break of 15 minutes or more, the paper's 15 to 30 and longer; it starts a new set.
+A break of 15 minutes or more: the 15 to 30 minutes of the paper, and longer. A long break starts a new set.
 
 **Late break**:
-A break that comes 5 minutes or more after the pomodoro is up, its stretch 30 minutes or longer; `/pomodoro today` counts the stretch under way as one once it's that long.
+A break that comes 5 minutes or more after the end of the pomodoro, when its stretch is 30 minutes or longer. `/pomodoro today` counts the stretch in progress as a late break when the stretch is that long.
 
 **Gap**:
-3 minutes or more with no tick in any session of the agent, as with a closed lid or no session open.
+3 minutes or more when no session of the agent ticks, for example with a closed lid or with no open session.
 
 **Tick**:
-One look at the clock, the input idle time and the screen lock, every 10 seconds.
+One check of the clock, the input idle time and the screen lock, at intervals of 10 seconds.
 
 **Input**:
-Keyboard or mouse input that macOS's idle time shows at two ticks in a row, or a prompt the person sends; a single stray key, seen by one tick, isn't. A keep-awake app's jiggler, which nudges the mouse once a minute, never shows at two ticks in a row either. Input under the lock screen doesn't count until a tick sees the screen unlocked.
+Keyboard or mouse input that the idle time of macOS shows at two ticks in a row, or a prompt that the person sends. One accidental key, which only one tick sees, is not input. The jiggler of a keep-awake app moves the mouse one time each minute, and it also does not show at two ticks in a row. Input while the lock screen shows does not count until a tick sees that the screen is unlocked.
 
 **Activity**:
-The main loop's prompt, reply, or tool call as it starts and as it ends. Only a prompt the person sends is them being there, as input; the rest neither holds off a break nor ends one, so a break can be taken while the agent works, and watching it work without input for 3 minutes is one too. Where there's no system idle time to read (Linux, Windows, SSH), the person's prompts are the only input.
+A prompt, a reply, or a tool call of the main loop, when it starts and when it stops. Only a prompt that the person sends shows that the person is there, as input. The remaining activity does not prevent a break and does not stop a break. Thus, the person can start a break while the agent runs. If the person monitors the agent for 3 minutes with no input, this is also a break. If the system has no idle time to read (Linux, Windows, SSH), the prompts of the person are the only input.
 
 **Quiet**:
-What `/pomodoro quiet` turns on, for a meeting or a demo: the count goes on, but nothing asks for a break, and sitting still is never one. A lock or a gap long enough to make a break ends it, and so does the command again; otherwise it ends by itself a set after it began: 4 **Pomodoros** and the 3 short **Breaks** between, 109 minutes.
+The condition that `/pomodoro quiet` sets on, for a meeting or a demo. The count continues, but no alert, warning or note tells the person to start a break. If the person stays at the computer with no input, this is not a break. A lock or a gap that is sufficiently long for a break stops quiet. When you run the command again, it also stops quiet. If not, quiet stops automatically one set after it started: 4 **Pomodoros** and the 3 short **Breaks** between them, 109 minutes.
 _Avoid_: mute, meeting mode, do not disturb
 
 **Shared timer**:
-When the stretch since the last break began and the pomodoros of the set before it, the last tick, the last alert, the person's last input, the break under way, and whether it's quiet, shared by every session of one agent.
+The data that all sessions of one agent share: the start of the stretch since the last break, the pomodoros of the set before this stretch, the last tick, the last alert, the last input of the person, the break in progress, and if quiet is on.
 
 ### Agents
 
 **Agent**:
-Claude Code or Pi, the coding agent the person works with.
+Claude Code or Pi, the coding agent that the person uses.
 _Avoid_: host, app
 
 **Session**:
-One open session of an agent; only one in a terminal counts.
+One open session of an agent. Only a session in a terminal counts.
 
 **Main loop**:
-The agent's own turn, as opposed to a subagent's run.
+The turn of the agent, not the run of a subagent.
 
 ### What the person and the agent get
 
 **Count**:
-The pomodoro under way in the set and the minutes into it: `🍅 3 of 4 · 12/25m`, held at `25/25m` once it's up until a break, and on past 4 (`5 of 4`, `6 of 4`…) after the fourth until a long break. The warning beside it once a break is due keeps the minutes since the last break: `🍅 52m, time for a break`.
+The pomodoro in progress in the set, and its minutes: `🍅 3 of 4 · 12/25m`. At the end of the pomodoro, the count stays at `25/25m` until a break. After the fourth pomodoro, the count continues above 4 (`5 of 4`, `6 of 4`…) until a long break. When it is time for a break, a warning adjacent to the count shows the minutes since the last break: `🍅 52m, time for a break`.
 
 **Alert**:
-The agent's own alert (in Claude Code a toast, and a banner where the terminal raises one; in Pi a warning line) and a chime when a pomodoro is up, asking for a short break, or a long one at the end of a set.
+The alert of the agent and a chime, at the end of a pomodoro. The alert of the agent is a toast in Claude Code, and also a banner if the terminal can show one. In Pi, it is a warning line. The alert tells the person to start a short break, or a long break at the end of a set.
 
 **Check-in**:
-A note on a tool result of the main loop that a pomodoro is up, asking the agent to carry on, to sum up if that helps, and to remind the person of the break, the long one at the end of a set. Always on.
+A note on a tool result of the main loop at the end of a pomodoro. It tells the agent to continue, to give a summary if this helps, and to tell the person to start a break (a long break at the end of a set). It is always on.
 _Avoid_: reminder, rabbit-hole check
 
 **Summary**:
-The paragraph starting "Pomodoro:" that the agent may write after a check-in; the first one is logged.
+The paragraph that starts with "Pomodoro:", which the agent can write after a check-in. The plugin logs the first summary.
 
 **Log**:
-The summaries of today and yesterday, with their time; `/pomodoro today` lists today's.
+The summaries of today and yesterday, with their time. `/pomodoro today` shows the summaries of today.
 
 **Tally**:
-The person's pomodoros and breaks of today and yesterday, from every repository; `/pomodoro today` counts today's, with the late breaks and the longest stretch.
+The pomodoros and breaks of the person, of today and yesterday, from all repositories. `/pomodoro today` counts the pomodoros and breaks of today, with the late breaks and the longest stretch.
 
 ## Relationships
 
-- An **Agent** keeps one **Shared timer**, which all its **Sessions** read and write; Claude Code and Pi keep one each.
-- A **Break** ends the **Pomodoro** under way, and the next starts after it; without one, none does.
-- A **Short break** keeps the **Set**; a **Long break** starts a new one. Once the fourth **Pomodoro** of a **Set** is up, the **Alert**, the warning and the **Check-in** ask for a **Long break** until one comes.
-- The first **Alert** comes when a **Pomodoro** is up, then one every 5 minutes until a **Break**, once per **Agent**, and none while **Quiet**.
-- Each **Session** gets at most one **Check-in** per **Pomodoro**, on its **Main loop**'s first tool result once the **Pomodoro** is up and until a **Break**, and none while **Quiet**.
-- A **Check-in** gets at most one **Summary**, which goes into the **Log**.
+- An **Agent** keeps one **Shared timer**, which all its **Sessions** read and write. Claude Code and Pi keep one each.
+- A **Break** stops the **Pomodoro** in progress, and the next **Pomodoro** starts after the **Break**. Without a **Break**, the next **Pomodoro** does not start.
+- A **Short break** keeps the **Set**, and a **Long break** starts a new **Set**. After the end of the fourth **Pomodoro** of a **Set**, the **Alert**, the warning and the **Check-in** tell the person to start a **Long break**, until a **Long break** occurs.
+- The first **Alert** comes at the end of a **Pomodoro**. Then an **Alert** comes at intervals of 5 minutes until a **Break**: one time for each **Agent**, and not at all while **Quiet** is on.
+- Each **Session** gets a maximum of one **Check-in** for each **Pomodoro**: on the first tool result of its **Main loop** after the end of the **Pomodoro** and before a **Break**. A **Session** gets no **Check-in** while **Quiet** is on.
+- A **Check-in** gets a maximum of one **Summary**, which goes into the **Log**.
 
 ## Example dialogue
 
-> **Dev:** "The person has worked 52 minutes straight after a **Long break**, with one session open and the agent busy all along: how many **Check-ins** did it get?"
-> **Domain expert:** "One, just after 25 minutes, on the next tool result of the **Main loop**: without a **Break**, no second **Pomodoro** starts, so none at 50. Had the agent sat idle from 20 to 52 minutes while the person worked, still one, on its first tool result after that. The **Count** reads `1 of 4 · 25/25m`, the first **Pomodoro** of the **Set**, up and held there, and the warning `52m`, since it runs from the last **Break**; a **Break** now would be a **Late break**."
-> **Dev:** "And if the lid was closed for ten minutes in between?"
-> **Domain expert:** "That **Gap** is a **Short break**: a **Pomodoro** it cut short doesn't count, the next starts when the person is back, and the **Set** carries on."
+> **Dev:** "The person was at the computer for 52 minutes after a **Long break**, with no break, with one open session, and with the agent in operation all the time. How many **Check-ins** did the agent get?"
+> **Domain expert:** "One, immediately after 25 minutes, on the next tool result of the **Main loop**. Without a **Break**, no second **Pomodoro** starts, thus no **Check-in** comes at 50 minutes. If the agent was idle from 20 to 52 minutes while the person did work, the agent also gets one **Check-in**: on its first tool result after that time. The **Count** shows `1 of 4 · 25/25m`: the first **Pomodoro** of the **Set**, at its end, and it stays there. The warning shows `52m`, because it counts from the last **Break**. If the person starts a **Break** at this time, it is a **Late break**."
+> **Dev:** "And if the person closed the lid for ten minutes in this period?"
+> **Domain expert:** "This **Gap** is a **Short break**. If the **Gap** stopped a **Pomodoro** before its end, this **Pomodoro** does not count. The next **Pomodoro** starts when the person is back, and the **Set** continues."
 
 ## Flagged ambiguities
 
-- "Pomodoro" names both the product and its unit, as in the technique ("the Pomodoro Technique", "a Pomodoro"): resolved, "Pomodoro" with no article is the product (the Claude Code plugin and the Pi extension), and "a pomodoro" is the unit. The count's word without the emoji ("pomodoro 3 of 4 · 12/25m", "pomodoro on a break") is the product's name.
-- "block", "work block" and "work period" meant a **Pomodoro**: resolved, it's a **Pomodoro**, the technique's word. The code keeps `blockStart` (stored in the shared timer) for when the stretch since the last break began.
-- A **Pomodoro** here follows the paper (Cirillo, _The Pomodoro Technique_, v1.3, 2007) in its lengths: 25 minutes, a **Short break** from 3 minutes, a **Long break** from 15 after a **Set** of four, and one cut short doesn't count. Where it differs: it starts by itself with the first input after a break, not for a task; and a break is found, not taken when the timer rings, so the pomodoro that's up holds until one comes, which is what the **Alert** is about.
+- "Pomodoro" is the name of the software and of its unit, as in the technique ("the Pomodoro Technique", "a Pomodoro"). The decision: "Pomodoro" with no article is the software (the Claude Code plugin and the Pi extension), and "a pomodoro" is the unit. The word in the count without the emoji ("pomodoro 3 of 4 · 12/25m", "pomodoro on a break") is the name of the software.
+- "block", "work block" and "work period" were other words for a **Pomodoro**. The decision: use **Pomodoro**, the word of the technique. The code keeps `blockStart` (in the shared timer) for the start of the stretch since the last break.
+- Here, a **Pomodoro** follows the lengths of the paper (Cirillo, _The Pomodoro Technique_, v1.3, 2007): 25 minutes, a **Short break** from 3 minutes, and a **Long break** from 15 minutes after a **Set** of four. A **Pomodoro** that stops before its end does not count. The differences from the paper: a **Pomodoro** starts automatically with the first input after a break, not for a task. Also, the plugin finds a break, and the person does not start a break when the timer gives a signal. Thus, the **Pomodoro** stays at its end until a break occurs, and the **Alert** is for this condition.

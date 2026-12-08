@@ -5,9 +5,9 @@ import { expect, mock, test } from 'claude-code/testing'
 const T0 = 1_700_000_000_000
 const MIN = 60_000
 
-// The engine beneath the mod: a clock, a store, ioreg reporting `idle(now)`, Claude Code's `language` setting (none by
-// default), the terminal's notification, and recorders. `notified` holds every banner,
-// `labels` each count written for the prompt footer.
+// The engine below the mod: a clock, a store, ioreg that gives `idle(now)`, the `language` setting of Claude Code (none
+// by default), the notification of the terminal, and recorders. `notified` contains each banner, and `labels` contains
+// each count that the mod writes for the prompt footer.
 const world = (
 	on: On,
 	idle: (now: number) => number,
@@ -15,7 +15,7 @@ const world = (
 	language?: string,
 ) => {
 	const clock = mock.clock(on, { now: T0 })
-	// The mod's store, open to the test.
+	// The store of the mod. The test can also read and write it.
 	const store: Record<string, unknown> = { ...seed }
 	on('store.get', (_, e) => ({ value: store[e.key] }))
 	on('store.set', (_, e) => {
@@ -28,9 +28,9 @@ const world = (
 	const status: (string | undefined)[] = []
 	const labels: string[] = []
 	const chimes: number[] = []
-	// Each command the mod registered, as it asked.
+	// Each command that the mod registered, as the mod sent it.
 	const registered: unknown[] = []
-	// Without an answer the kit skips the whole session.start hook.
+	// If settings.read has no result, the kit skips all of the session.start hook.
 	on('settings.read', () => ({ value: { language } }))
 	on('session.start', (_, e) => ({ cwd: e.cwd }))
 	on('prompt.submit', (_, e) => ({ text: e.text }))
@@ -52,7 +52,7 @@ const world = (
 			usage: null,
 		}
 	})
-	// A response of the main loop, or of a subagent's run with `agentId`: its text and the tools it calls.
+	// A response of the main loop, or of the run of a subagent with `agentId`: its text and the tools that it calls.
 	const respond = async (
 		$: Engine,
 		answer: string,
@@ -73,7 +73,7 @@ const world = (
 	}
 	on('process.run', (_, e) => {
 		if (e.argv[0] === 'afplay') chimes.push(clock.now())
-		// The Mac's languages: none.
+		// The languages of the Mac: none.
 		if (e.argv[0] === 'defaults')
 			return {
 				value: {
@@ -84,7 +84,7 @@ const world = (
 					isStderrTruncated: false,
 				},
 			}
-		// The screen lock: never locked.
+		// The screen lock: the screen is always unlocked.
 		const isLock = e.argv.includes('Root')
 		return {
 			value: {
@@ -107,7 +107,7 @@ const world = (
 		status.push(e.text)
 		return { value: undefined }
 	})
-	// Each cached answer the mod asked for again.
+	// Each cached result that the mod tells the engine to get again.
 	const invalidated: string[] = []
 	on('ui.invalidate', (_, e) => {
 		invalidated.push(e.event)
@@ -134,14 +134,14 @@ const world = (
 const start = ($: Engine) =>
 	$.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
 
-// A tool call of the main loop, or of a subagent's with `agentId`; true when the check-in came back with its result.
-// Not a literal: Claude Code 2.1.304's test kit passes `agentId` on but doesn't declare it.
+// A tool call of the main loop, or of a subagent with `agentId`. It returns `true` if the check-in came with its
+// result. Not a literal: the test kit of Claude Code 2.1.304 passes `agentId`, but does not declare it.
 const checked = async ($: Engine, agentId?: string) => {
 	const call = { tool: 'Bash' as const, command: 'ls', agentId }
 	return JSON.stringify(await $.tool.call(call)).includes('[Pomodoro] It is ')
 }
 
-// What /pomodoro prints for `args`.
+// The text that /pomodoro prints for `args`.
 const pomodoro = async ($: Engine, args: string) =>
 	(
 		await $.command.run({
@@ -157,7 +157,7 @@ const texts = (checkIns: unknown) =>
 
 test('the count is a mode label in the prompt footer', async ($, on) => {
 	const { clock } = world(on, () => 0)
-	// Stands for the engine drawing the footer's labels.
+	// It is used as the engine that renders the labels of the footer.
 	on('ui.render', { component: 'SessionMode' }, ($, e) => {
 		const { Text } = $.ui.resolve(e)
 		return <Text>{e.props.modes.join(' & ')}</Text>
@@ -204,7 +204,7 @@ test('a session with nobody at its prompt never counts: -p, VS Code, the desktop
 	await clock.advance(2 * MIN)
 	expect(labels).toEqual([])
 
-	// VS Code and the desktop app attach to a session that started headless; neither starts the clock.
+	// VS Code and the desktop app attach to a session that started headless. These two apps do not start the clock.
 	await $.session.attach({ surface: 'vscode', clientId: 'vscode:default' })
 	await $.session.attach({ surface: 'desktop', clientId: 'desktop:default' })
 	await clock.advance(MIN)
@@ -222,7 +222,8 @@ test("the alert goes through the terminal's notification, and nothing else posts
 	expect(chimes.length).toBe(1)
 })
 
-// Registered `immediate`, /pomodoro typed while a turn is in flight runs at once instead of waiting for the turn to end.
+// The mod registers /pomodoro as `immediate`. Thus, if the person types it during a turn, it runs immediately and does
+// not wait for the end of the turn.
 test('/pomodoro is registered to run mid-turn', async ($, on) => {
 	const { registered } = world(on, () => 0)
 	await start($)
@@ -245,9 +246,10 @@ test('/pomodoro quiet answers with what the instance says', async ($, on) => {
 	)
 })
 
-// Claude Code's free-text `language` setting before the Mac's; /config's rows for the plugin's settings too.
+// The free-text `language` setting of Claude Code comes before the language of the Mac. This test also checks the rows
+// of /config for the settings of the plugin.
 test('in Italian, the count, /pomodoro and /config speak Italian', async ($, on) => {
-	// The menu's own answer beneath the mod's, which passes the row through.
+	// The result of the menu, below the result of the mod. It returns the row without changes.
 	on('config.describe', (_, e) => ({
 		label: e.label,
 		description: e.description,
@@ -265,7 +267,7 @@ test('in Italian, the count, /pomodoro and /config speak Italian', async ($, on)
 	expect(JSON.stringify(registered)).toContain('Mostra i pomodori')
 	expect(await pomodoro($, 'today')).toBe('Oggi: ancora nessun pomodoro.')
 
-	// /config asks again once the language is known.
+	// /config gets the rows again when the mod knows the language.
 	expect(invalidated).toEqual(['config.describe'])
 
 	const row = {
@@ -280,7 +282,7 @@ test('in Italian, the count, /pomodoro and /config speak Italian', async ($, on)
 	expect(
 		await $.config.describe({ key: 'pomodoro.emoji', ...row }),
 	).toMatchObject({ label: 'Emoji del pomodoro' })
-	// Another row is left as it is.
+	// A different row stays the same.
 	expect(await $.config.describe({ key: 'theme', ...row })).toEqual({
 		label: 'Chime',
 		description: 'x',
@@ -288,7 +290,7 @@ test('in Italian, the count, /pomodoro and /config speak Italian', async ($, on)
 	})
 })
 
-// A session 26 minutes into a pomodoro, with the person typing at its prompt and the main loop idle.
+// A session 26 minutes after the start of a pomodoro. The person types at its prompt, and the main loop is idle.
 const due = async ($: Engine, on: On) => {
 	const w = world(on, () => 0)
 	await start($)
@@ -314,9 +316,9 @@ test('a line in the transcript tells the person the check-in went out', async ($
 	)
 })
 
-// The check-in is for Claude's own loop, and a denied call returns no result to carry it.
+// The check-in is for the main loop of Claude, and a denied call returns no result that can contain it.
 test("a subagent's tool call, or one that was denied, doesn't take the check-in", async ($, on) => {
-	// Beneath the mod, before world()'s answer to every tool call.
+	// Below the mod, before the result that world() gives for all tool calls.
 	on('tool.call', { tool: 'Write' }, () => ({ deny: 'not now' }))
 	const { clock } = world(on, () => 0)
 	await start($)
@@ -331,8 +333,9 @@ test("a subagent's tool call, or one that was denied, doesn't take the check-in"
 })
 
 test('a reload does not repeat the check-in the session was given', async ($, on) => {
-	// Overdue for a minute, and the check-in for this pomodoro was given before the mod reloaded (a /config change). The
-	// number under sentKey is also what 0.6.1 left there, so an update doesn't repeat a check-in.
+	// One minute after the pomodoro is up. The mod gave the check-in for this pomodoro before it reloaded (a /config
+	// change). The number in sentKey is also the value that 0.6.1 kept there. Thus a check-in does not occur again after
+	// an update.
 	const { clock } = world(on, () => 0, {
 		timer: {
 			blockStart: T0 - 26 * MIN,
@@ -349,7 +352,7 @@ test('a reload does not repeat the check-in the session was given', async ($, on
 	expect(await checked($)).toBe(false)
 })
 
-// By when its pomodoro ends.
+// The mod keeps it by the end time of its pomodoro.
 test('the check-in given is kept for the next reload', async ($, on) => {
 	const sent: number[] = []
 	on('state.set', { plugin: 'pomodoro', key: 'sentKey' }, (_, e) => {
@@ -361,7 +364,7 @@ test('the check-in given is kept for the next reload', async ($, on) => {
 	expect(sent).toEqual([T0 + 25 * MIN])
 })
 
-// A removed setting reaches the plugin as it was in settings.json: unchecked, and of any type.
+// A removed setting gets to the plugin as it was in settings.json: not checked, and all types are possible.
 test(
 	'a removed setting left in settings.json is ignored',
 	{ options: { workMinutes: 0, moveSeconds: 'abc' } },
@@ -373,7 +376,7 @@ test(
 	},
 )
 
-// The tomato's rules are core's; the plugin's part is passing the option on.
+// Core makes the decisions about the tomato. The plugin only passes the option to core.
 test(
 	'without the emoji, the footer says pomodoro',
 	{ options: { emoji: false } },
@@ -385,7 +388,8 @@ test(
 	},
 )
 
-// A subagent's summary isn't logged; the main loop's, given mid-task beside a tool call, is.
+// The mod does not log the summary of a subagent. It logs the summary of the main loop, which the main loop gives
+// during a task together with a tool call.
 test("the check-in's summary is logged from the main loop's reply, not a subagent's", async ($, on) => {
 	const { store, respond } = await due($, on)
 	await checked($)
@@ -395,10 +399,10 @@ test("the check-in's summary is logged from the main loop's reply, not a subagen
 })
 
 test("the main loop's tool calls don't hold off a break", async ($, on) => {
-	// No input since the start.
+	// No input from the start.
 	const { clock, labels } = world(on, (now) => now - T0)
 	await start($)
-	// The main loop's tool calls, one each 30 seconds: 3 minutes in, a break.
+	// The tool calls of the main loop, one tool call each 30 seconds: after 3 minutes, a break.
 	for (let i = 0; i < 7; i++) {
 		await clock.advance(30_000)
 		await checked($)
@@ -407,7 +411,7 @@ test("the main loop's tool calls don't hold off a break", async ($, on) => {
 })
 
 test("the person's own prompt ends a break", async ($, on) => {
-	// No input since the start.
+	// No input from the start.
 	const { clock, labels } = world(on, (now) => now - T0)
 	await start($)
 	await clock.advance(4 * MIN)
@@ -417,7 +421,7 @@ test("the person's own prompt ends a break", async ($, on) => {
 		wait: false,
 		origin: { kind: 'composer' },
 	})
-	// Back at the prompt.
+	// The person is at the prompt again.
 	await clock.advance(MIN)
 	expect(labels.at(-1)).toBe('🍅 1 of 4 · 1/25m')
 })

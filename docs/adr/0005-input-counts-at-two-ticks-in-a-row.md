@@ -1,13 +1,17 @@
 # Input counts at two ticks in a row
 
-_This removes the cost [ADR 0004](0004-any-input-read-at-each-tick.md) accepted, a mouse jiggler holding off every break, and no longer counts a single stray key._
+_This decision removes the bad result that [ADR 0004](0004-any-input-read-at-each-tick.md) accepted: a mouse jiggler that prevents all breaks. Also, after this decision, one accidental key does not count._
 
-Since ADR 0004 any input counted, so a keep-awake app's jiggler, which nudges the mouse once a minute, held off every break and kept the alert repeating at an empty desk, and a single stray key ended a break. Input now counts once two ticks in a row saw it. A tick saw input when the idle time is under 9 seconds, a second under the tick's 10, so a nudge or a key is new at one tick only: a nudge once a minute never fills two ticks in a row, nor does a single key. A tick under the lock screen sees none, so the password alone never counts, and a tick before a gap, such as a closed lid, never pairs with one after it. On a first install, when the shared timer has no input yet, the first tick's counts at once. Off macOS no idle time is read, so nothing changes there.
+With ADR 0004, all input counted. Thus, the jiggler of a keep-awake app, which moves the mouse one time each minute, prevented all breaks, and the alert continued to come at an empty desk. Also, one accidental key stopped a break.
+
+The decision: input counts when two ticks in a row see it. A tick sees input when the idle time is less than 9 seconds, one second less than the 10 seconds of the tick. Thus, a nudge or a key is new at only one tick. A nudge that occurs one time each minute, or one key, does not occur at two ticks in a row. When the lock screen shows, a tick sees no input. Thus, the input of the password does not count, and a tick before a gap (for example, a closed lid) does not make a pair with a tick after the gap.
+
+On a first install, when the shared timer has no input at this time, the input of the first tick counts immediately. On other systems, the plugin does not read the idle time. Thus, there is no change on these systems.
 
 ## Considered Options
 
-- **A longer run**, such as 3 ticks in a row, or a level from 0 to 3 that goes up and down with them: it reads the return later still, and 2 ticks already never pair a nudge once a minute.
-- **Skip input that software posted**, by the "UserIsActive" assertion `pmset -g assertions` prints, which names a jiggler's nudge a `tickle.nxevent`: exact for the jiggler, and it kept a stray key next to a nudge from making two ticks in a row. But its line is undocumented, and Universal Control typing from another Mac might show as posted too, which nobody had seen either way. Lorenzo dropped it rather than risk false breaks there.
-- **The keyboard's own last-event time**: a posted nudge never touches it, but trackpad and mouse use wouldn't count.
+- **A longer run**, for example 3 ticks in a row, or a level from 0 to 3 that increases and decreases with them: the plugin then sees the end of a break after a longer time. But 2 ticks are sufficient, because nudges one time each minute do not make a pair.
+- **Skip input that software posted**, from the "UserIsActive" assertion that `pmset -g assertions` prints. This assertion gives the nudge of a jiggler the name `tickle.nxevent`. It is accurate for the jiggler, and it prevented two ticks in a row from an accidental key adjacent to a nudge. But its line has no documentation. Also, keys that you type through Universal Control from a different Mac can possibly show as posted, and no person saw if this occurs or not. Lorenzo removed this alternative to prevent the risk of incorrect breaks there.
+- **The keyboard's own last-event time**: a posted nudge does not change it, but the plugin then does not count trackpad and mouse input.
 
-With a jiggler running, a stray key in the tick next to a nudge makes two in a row and ends a break, about 3 times in 10. The return from a break is read 10 to 20 seconds late, at the second tick, but counts from the input the first tick saw, so the break keeps its length. Input 20 seconds or more apart, as scrolling every 20 or 30 seconds while reading, doesn't hold off a break.
+When a jiggler runs, an accidental key in the tick adjacent to a nudge makes two ticks in a row and stops a break, approximately 3 times in 10. The plugin sees the end of a break 10 to 20 seconds after the person is back, at the second tick. But the end of the break is at the input that the first tick saw. Thus, the break keeps its length. Input at intervals of 20 seconds or more does not prevent a break, for example when you read and scroll at intervals of 20 or 30 seconds.
