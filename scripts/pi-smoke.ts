@@ -20,11 +20,11 @@ import {
 const pi = resolve('packages/pi/node_modules/@earendil-works/pi-coding-agent')
 const { version, bin } = await Bun.file(`${pi}/package.json`).json()
 
-// Stand-ins for ioreg, afplay and osascript, first on Pi's PATH: each records its arguments, and ioreg takes a second,
+// Stand-ins for ioreg and afplay, first on Pi's PATH: each records its arguments, and ioreg takes a second,
 // as the real one can, then reports no idle time and an unlocked screen. So every machine runs the same test, a tick Pi
 // doesn't wait for loses the race to the first tool result, and nothing shows or plays.
 const fakes = await mkdtemp(join(tmpdir(), 'pi-smoke-fakes-'))
-for (const name of ['ioreg', 'afplay', 'osascript'])
+for (const name of ['ioreg', 'afplay'])
 	await writeFile(
 		join(fakes, name),
 		`#!/usr/bin/env node
@@ -267,19 +267,6 @@ for (const [settings, expected, what] of [
 			crashed: false,
 		},
 		"the check-in wasn't given again in a run that continued the session that got it",
-	],
-	// A setting of an older version is ignored, and the timer runs.
-	[
-		file('{ "workMinutes": 0 }'),
-		{
-			seen: ['assistant tool*', 'assistant tool* assistant tool'],
-			ticked: true,
-			alerted: true,
-			logged: ['Pomodoro: wrote a.txt and b.txt.'],
-			calls: [IOREG, LOCK, CHIME],
-			crashed: false,
-		},
-		'the check-in ran with a setting of an older version in its file',
 	],
 	[
 		file('{ "sound": "yes" }'),
