@@ -49,37 +49,30 @@ export function settingsFrom(
 	return problems.length > 0 ? { problems } : (settings as Settings)
 }
 
-// One session's own: the main loop's last activity; its last look at ioreg, and the latest input of each look that saw
-// input in the last minute; the last input that counts (undefined: no look or prompt yet); when the person came back
-// from the latest break, by the first look of the run that made input count again; since when the screen is locked,
-// from the first tick that saw it; the check-in now due, the last one sent, and whether the summary it asked for is
-// still to log.
+// One session's own: the main loop's last activity; the person's last input (undefined: no idle time or prompt yet);
+// since when the screen is locked, from the first tick that saw it; the check-in now due, the last one sent, and whether
+// the summary it asked for is still to log.
 type State = {
 	lastActivity: number
-	lookedAt?: number
-	looks: number[]
-	lastInputThatCounts?: number
-	backAt?: number
+	lastInput?: number
 	lockedSince?: number
 	due?: { key: number; text: string }
 	sentKey?: number
 	awaitingSummary: boolean
 }
 
-// The minute's tick, with the stored timer, the session's repository, whether the screen is locked, and the instance's
-// last tick or look before it (0: none), when the Mac was last awake as far as this session knows.
+// A tick, with the stored timer, the session's repository, whether the screen is locked, and macOS's input idle time
+// (undefined: none, as off macOS or over SSH).
 interface Tick {
 	now: number
 	timer: Timer
 	repo: string | null
 	isLocked: boolean
-	awakeAt: number
+	idleMs?: number
 }
 
 // What a tick says to do, in the order to carry it out.
 type Effect =
-	// Tick again this much later.
-	| { type: 'wake'; afterMs: number }
 	// Store the shared timer.
 	| { type: 'persist'; timer: Timer }
 	// The count, and the warning while a break is due.
@@ -98,16 +91,10 @@ const LONG_BREAK = 15 * MINUTE
 const SET = 4
 const REPEAT = 5 * MINUTE
 const AWAY = 2 * MINUTE
-// How often the instance looks at the input idle time, and how many looks within a minute must see input for it to
-// count: a stray key, a click or a jiggler's nudge is one look.
-const LOOK = 10_000
-const USE_LOOKS = 3
+// How often the instance ticks: often enough that a break of just over 3 minutes doesn't fall between two ticks.
+const TICK = 10_000
 
-const initial: State = {
-	lastActivity: 0,
-	looks: [],
-	awaitingSummary: false,
-}
+const initial: State = { lastActivity: 0, awaitingSummary: false }
 
 // The command that prints macOS's input idle time (about 22 ms), and that time in its output (undefined: none, as off
 // macOS).
@@ -142,8 +129,7 @@ export interface Stored {
 // that agent's code.
 export interface Host {
 	now: () => Promise<number>
-	// `fn` once after `ms`, or every `ms`; each returns what cancels it.
-	after: (ms: number, fn: () => void) => () => void
+	// `fn` every `ms`; returns what cancels it.
 	every: (ms: number, fn: () => void) => () => void
 	// What's stored under `key` (undefined: nothing yet).
 	// ponytail: read-then-write, so two sessions writing a key in the same instant can lose one write (an alert twice, a
@@ -168,7 +154,7 @@ export type Kept = number
 
 // One session's: each agent passes it the session's events.
 export type Instance = {
-	// The clock, and the looks at ioreg unless over SSH: only where the count shows.
+	// The clock: only where the count shows.
 	start: () => void
 	stop: () => void
 	// One tick now, as the clock would.
@@ -202,25 +188,14 @@ export function createInstance(
 		...initial,
 		sentKey: typeof options.kept === 'number' ? options.kept : undefined,
 	}
-	// What ends the minute's clock, the looks and the wake.
+	// What ends the clock.
 	let cancelClock: (() => void) | undefined
-	let cancelLooks: (() => void) | undefined
-	let cancelWake: (() => void) | undefined
 	let isStopped = false
-	// When the last tick began. A sleeping Mac stops the clock's timers, so the first look or activity after it wakes can
-	// come before the first tick: then the tick comes first.
+	// When the last tick began. A sleeping Mac stops the clock, so the first activity after it wakes can come before the
+	// first tick: then the tick comes first.
 	let lastTickAt = 0
 	const isTickBehind = (now: number) =>
 		cancelClock !== undefined && !isStopped && now - lastTickAt >= SHORT_BREAK
-
-	// Where ioreg gives nothing (not macOS) there's no look, and the person's prompts stand in. After a sleep the tick,
-	// which takes its own look, finds the break from the input before it, before looks of the input after it can count.
-	async function look() {
-		const now = await host.now()
-		if (isTickBehind(now)) return runTick()
-		const idleMs = ioregIdleMs(await host.run(IOREG, 5_000).catch(() => ''))
-		if (idleMs !== undefined) state = looked(state, now, idleMs)
-	}
 
 	// The agent's alert, then the chime.
 	async function alert(text: string, hasSound: boolean, mark: string) {
@@ -230,21 +205,18 @@ export function createInstance(
 	}
 
 	async function runTick() {
-		// Before this tick's own look: after a sleep, the last before it.
-		const awakeAt = Math.max(lastTickAt, state.lookedAt ?? 0)
-		lastTickAt = await host.now()
-		// A tick on its own (the clock never started) or with the looks behind takes one first; over SSH ioreg would see
-		// the console's input.
-		const { lookedAt } = state
-		if (!remote && (lookedAt === undefined || lastTickAt - lookedAt > LOOK))
-			await look()
-		// Only where a look read ioreg (macOS, not over SSH); nothing from it is unlocked.
+		const now = await host.now()
+		lastTickAt = now
+		// ioreg sees the console's input, not an SSH session's. Where it gives nothing (not macOS) the person's prompts stand
+		// in, and nothing is locked.
+		const idleMs = remote
+			? undefined
+			: ioregIdleMs(await host.run(IOREG, 5_000).catch(() => ''))
 		const isLocked =
-			state.lookedAt !== undefined &&
+			idleMs !== undefined &&
 			(await host.run(LOCK, 5_000).catch(() => '')).includes(
 				'"IOConsoleLocked" = Yes',
 			)
-		const now = await host.now()
 		const next = tick(
 			state,
 			{
@@ -252,7 +224,7 @@ export function createInstance(
 				timer: (await host.load('timer')) ?? {},
 				repo: await host.repo().catch(() => null),
 				isLocked,
-				awakeAt,
+				idleMs,
 			},
 			settings,
 			language,
@@ -261,15 +233,7 @@ export function createInstance(
 		for (const effect of next.effects) {
 			// A tick still under way when the instance stopped carries out nothing more: its session is gone.
 			if (isStopped) return
-			// Each wake aims at the moment the stretch without input becomes a break, so the newest replaces the last.
-			if (effect.type === 'wake') {
-				cancelWake?.()
-				cancelWake = host.after(
-					effect.afterMs,
-					() => void runTick().catch(() => {}),
-				)
-			} else if (effect.type === 'persist')
-				await host.save('timer', effect.timer)
+			if (effect.type === 'persist') await host.save('timer', effect.timer)
 			else if (effect.type === 'show') host.show(effect.label, effect.warning)
 			else if (effect.type === 'alert')
 				await alert(effect.text, effect.sound, effect.mark)
@@ -315,19 +279,14 @@ export function createInstance(
 	return {
 		start() {
 			if (cancelClock !== undefined || isStopped) return
-			// ioreg sees the console's input, not the input of an SSH session. The first tick takes the first look.
-			// ponytail: looks per open session; share them across sessions if many sessions matter
-			if (!remote)
-				cancelLooks = host.every(LOOK, () => void look().catch(() => {}))
 			// A failed tick is retried by the next one.
+			// ponytail: ticks per open session; share them across sessions if many sessions matter
 			void runTick().catch(() => {})
-			cancelClock = host.every(MINUTE, () => void runTick().catch(() => {}))
+			cancelClock = host.every(TICK, () => void runTick().catch(() => {}))
 		},
 		stop() {
 			isStopped = true
 			cancelClock?.()
-			cancelLooks?.()
-			cancelWake?.()
 		},
 		tick: runTick,
 		async activity(isMain, byPerson = false) {
@@ -387,81 +346,36 @@ const check = (minutes: number, isSetUp: boolean) =>
 const tomato = (settings: Settings, word = '') =>
 	settings.emoji ? '🍅 ' : word
 
-// The main loop's prompt, reply, or tool call as it starts or ends; the person's own for a prompt, which counts at once
-// as input, with the looks or without.
+// The main loop's prompt, reply, or tool call as it starts or ends; the person's own for a prompt, which is their input.
 function active(state: State, now: number, byPerson: boolean): State {
-	const next = { ...state, lastActivity: now }
-	return byPerson ? inputCounts(next, now, now, now) : next
+	return { ...state, lastActivity: now, ...(byPerson && { lastInput: now }) }
 }
 
-// A look puts the latest input `idleMs` before `now`, and saw input when that's after the look before. Exported, as
-// tick is, for its tests, which read the state an instance keeps to itself.
-export function looked(state: State, now: number, idleMs: number): State {
-	const latest = now - idleMs
-	// The first look counts at once: the input before the instance started, so a reload doesn't end a break.
-	if (state.lookedAt === undefined || state.lastInputThatCounts === undefined)
-		return { ...state, lookedAt: now, lastInputThatCounts: latest }
-	const looks = latest > state.lookedAt ? [...state.looks, latest] : state.looks
-	return counted({ ...state, lookedAt: now, looks }, now)
-}
-
-// Input counts once looks saw it USE_LOOKS times within a minute, so a stray key, a click or a jiggler's nudge never
-// does, before a break or during one. Looks under the lock screen wait for a tick to see it unlocked, so the password
-// alone, one look, doesn't count, and the input right after it does.
-function counted(state: State, now: number): State {
-	const looks = state.looks.filter((at) => now - at < MINUTE)
-	if (state.lockedSince !== undefined || looks.length < USE_LOOKS)
-		return { ...state, looks }
-	return inputCounts(
-		{ ...state, looks },
-		now,
-		Math.max(...looks),
-		Math.min(...looks),
-	)
-}
-
-// Input that counts, the latest at `latest`. After a break's length or more without any, the person is back from
-// `from`, the first input of the run.
-function inputCounts(
-	state: State,
-	now: number,
-	latest: number,
-	from: number,
-): State {
-	const last = state.lastInputThatCounts ?? latest
-	return {
-		...state,
-		lastInputThatCounts: Math.max(last, latest),
-		backAt: now - last >= SHORT_BREAK ? from : state.backAt,
-	}
-}
-
+// Exported for its tests, which read the state an instance keeps to itself.
 export function tick(
 	previous: State,
-	{ now, timer: stored, repo: here, isLocked, awakeAt }: Tick,
+	{ now, timer: stored, repo: here, isLocked, idleMs }: Tick,
 	settings: Settings,
 	language: Language,
 ): { state: State; effects: Effect[] } {
 	const text = messages[language]
 	// Only a ticking session takes the credit, so a `claude -p` run elsewhere takes none.
 	const timer = credited(stored, previous.lastActivity, here)
-	// The lock first, kept from the first tick that saw it: once a tick sees the screen unlocked, the looks kept meanwhile
-	// count.
-	const state = counted(
-		{
-			...previous,
-			lockedSince: isLocked ? (previous.lockedSince ?? now) : undefined,
-		},
-		now,
-	)
-	const { lockedSince } = state
-	// A gap is a break's length with no tick and no look of this session: the machine slept or no session was open. Like
-	// a break, it ends quiet. This session's last look comes at most 10 seconds before the lid closes, the last tick up to
-	// a minute, so a shorter sleep is no gap.
-	// ponytail: no session open counts from the last tick, up to a minute early; store when a session ends to fix it
-	const isGap =
-		timer.seenAt === undefined ||
-		now - Math.max(timer.seenAt, awakeAt) >= SHORT_BREAK
+	// The lock, kept from the first tick that saw it. Any input counts, a stray key or a jiggler's nudge too, but not under
+	// the lock screen (a fumbled password): the first tick that sees the screen unlocked reads the input of the return.
+	const lockedSince = isLocked ? (previous.lockedSince ?? now) : undefined
+	const state = {
+		...previous,
+		lockedSince,
+		...(idleMs !== undefined &&
+			!isLocked && {
+				lastInput: Math.max(previous.lastInput ?? 0, now - idleMs),
+			}),
+	}
+	// A gap is a break's length with no tick: the machine slept or no session was open. Like a break, it ends quiet. The
+	// last tick comes at most 10 seconds before the lid closes, so a shorter sleep is no gap.
+	// ponytail: no session open counts from the last tick; store when a session ends if that matters
+	const isGap = timer.seenAt == null || now - timer.seenAt >= SHORT_BREAK
 	// Quiet lasts a set from when it began, 4 pomodoros and the 3 short breaks between, so one forgotten after a meeting
 	// ends by itself.
 	const { quietAt } = timer
@@ -469,27 +383,25 @@ export function tick(
 		quietAt != null &&
 		!isGap &&
 		now < quietAt + SET * POMODORO + (SET - 1) * SHORT_BREAK
-	// The person's last input that counts, from the looks at ioreg and the prompts they send; without the looks, the
-	// prompts alone. The latest any session has seen, so an idle session can't end the pomodoro another one is working
-	// in. The agent's own work isn't the person there: a break may be under way while it runs. While quiet the person is
-	// there until the screen locks: sitting still in a call is no break, however long, and only a lock held for a
-	// break's length is one.
+	// The person's last input, from ioreg's idle time and the prompts they send; without the idle time, the prompts alone.
+	// The latest any session has seen, so an idle session can't end the pomodoro another one is working in. The agent's
+	// own work isn't the person there: a break may be under way while it runs. While quiet the person is there until the
+	// screen locks: sitting still in a call is no break, however long, and only a lock held for a break's length is one.
 	const lastInput = Math.max(
 		timer.lastInput ?? 0,
-		state.lastInputThatCounts ?? 0,
+		state.lastInput ?? 0,
 		isQuiet ? (lockedSince ?? now) : 0,
 	)
 	// Time since the person was last there. A lock starts the time away at once.
 	const idle =
 		now - Math.min(lastInput, lockedSince ?? Number.POSITIVE_INFINITY)
 
-	// The break began at the person's last input. It forgets the last return: the look that counts the next one sets it
-	// again, and where another session's input ends this break first, there's none to read.
+	// The break began at the person's last input.
 	const { repo = null } = timer
 	let inTally = timer.counted ?? 0
 	if (idle >= SHORT_BREAK)
 		return {
-			state: { ...state, due: undefined, backAt: undefined },
+			state: { ...state, due: undefined },
 			effects: [
 				{
 					type: 'persist',
@@ -502,9 +414,6 @@ export function tick(
 			],
 		}
 	const effects: Effect[] = []
-	// Ticks are a minute apart: tick again the moment this stretch without input would become a break.
-	if (idle > SHORT_BREAK - MINUTE)
-		effects.push({ type: 'wake', afterMs: SHORT_BREAK - idle + 1_000 })
 
 	// The break this tick ends, from when it began: the one found, or a gap from the person's last input before it.
 	const leftAt =
@@ -513,17 +422,13 @@ export function tick(
 	let done = timer.done ?? 0
 	const entries: TallyEntry[] = []
 	if (leftAt !== undefined) {
-		// Back at the first input of the run that counted again. Not a look from before the break began, which was stray
-		// input; without one (no looks, or another session's input ended the break), at the person's latest presence.
-		const backAt =
-			state.backAt !== undefined && state.backAt >= leftAt
-				? state.backAt
-				: now - idle
-		// Less than a break's length away is no break: input counts only once three looks saw it, so a tick can find a
-		// break the person came back from just before. Then the stretch goes on, as if none was found.
+		// Back at the person's latest presence, at most a tick after they came back.
+		const backAt = now - idle
+		// Less than a break's length away is no break: a gap can begin after the person's last input. Then the stretch goes
+		// on, as if none was found.
 		if (backAt - leftAt >= SHORT_BREAK) {
 			// The pomodoro up before the break counts, one cut short doesn't; a long break starts a new set. A break that
-			// began before any input of the person (at 0: no look or prompt yet) began long ago.
+			// began before any input of the person (at 0: no idle time or prompt yet) began long ago.
 			const away = backAt - leftAt
 			const runMs = Math.max(0, leftAt - blockStart)
 			const upBefore = runMs >= POMODORO ? 1 : 0

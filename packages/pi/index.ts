@@ -75,10 +75,6 @@ export default async function (pi: ExtensionAPI) {
 	// Pi's side of core, for a session in `cwd`; `ui` only in the terminal UI.
 	const host = (cwd: string, ui: ExtensionUIContext | undefined): Host => ({
 		now: async () => Date.now(),
-		after: (ms, fn) => {
-			const timeout = setTimeout(fn, ms)
-			return () => clearTimeout(timeout)
-		},
 		every: (ms, fn) => {
 			const interval = setInterval(fn, ms)
 			return () => clearInterval(interval)

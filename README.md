@@ -51,7 +51,7 @@ The same in both agents, as Claude Code shows them; how Pi differs follows the l
 - **Count.** Shows the pomodoro under way in a set of four and the minutes into it, at the right of the prompt footer beside its other labels: `🍅 3 of 4 · 12/25m`. The next pomodoro starts only after a break, so until you take one the count holds at `25/25m`. Once a break is due, a status line under the prompt says so too, with the minutes since your last break; Claude Code draws a plugin's status line in yellow with a ⚠, as `⚠ pomodoro: 🍅 27m, time for a break`. A phone following the session shows that line only.
 - **Alert.** After a 25-minute pomodoro it plays a chime and shows a toast and a desktop notification. The alert repeats every 5 minutes until you take a break, but not once you've been away for 2 minutes (the break may already be under way), nor while the screen is locked.
 
-It runs on a clock, a tick every minute, so the alert comes on time even while you're not typing to Claude. It speaks English, Italian, German, French, Spanish, Portuguese, Russian or Chinese, by Claude Code's `language` setting, else your Mac's language, and English for any other.
+It runs on a clock, a tick every 10 seconds, so the alert comes on time even while you're not typing to Claude. It speaks English, Italian, German, French, Spanish, Portuguese, Russian or Chinese, by Claude Code's `language` setting, else your Mac's language, and English for any other.
 
 In Pi, the count and the break warning share one entry at the foot of the screen, and the alert is a warning line in Pi with the chime. The log is in `~/.pi/agent/pomodoro-log.json`, the tally in `~/.pi/agent/pomodoro-tally.json`, and the language is the Mac's.
 
@@ -59,9 +59,9 @@ In Pi, the count and the break warning share one entry at the foot of the screen
 
 You never start or stop the timer:
 - 3 minutes with no keyboard or mouse input (macOS idle time) counts as a break, and 15 minutes or more as a long one, which starts a new set. The next pomodoro starts when you're back.
-- Input counts only once it goes on: in 3 of the looks at the idle time, one every 10 seconds, within a minute. So a stray key, a click, or the nudge a keep-awake app's mouse jiggler gives every minute neither holds off a break nor ends one. A prompt you send counts at once.
+- Any input counts, a single key or click too, and so does a prompt you send. A keep-awake app's mouse jiggler counts as well, so while one runs, lock the screen to take a break.
 - Claude's own work, its replies and its tool calls, doesn't count as you being there, so you can take a break while it works. Watching it for 3 minutes without touching anything is a break too. A break's length runs from your own last input.
-- Locking the screen starts the time away at once, and holds the alerts; 3 minutes locked is a break. Typing the password doesn't end it.
+- Locking the screen starts the time away at once, and holds the alerts; 3 minutes locked is a break. Input under the lock screen doesn't end it; unlocking does.
 - Idle time is this Mac's own: 3 minutes spent on another computer counts as a break, unless you use this Mac's keyboard or trackpad in between (Universal Control included).
 - A closed lid, or a stretch with no session of the agent open, also counts as a break.
 - `/pomodoro quiet`, for a meeting or a demo, keeps the count going with no alert, chime, warning or check-in, and sitting still is never a break. It ends when you run it again, or lock the screen or close the lid for 3 minutes, and by itself after 109 minutes, a set of 4 pomodoros and the short breaks between, so quiet you forget after a meeting doesn't stay on.

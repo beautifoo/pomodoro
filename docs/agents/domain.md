@@ -19,7 +19,8 @@ Single-context repo:
 ├── docs/adr/
 │   ├── 0001-core-carries-out-its-effects-through-a-host.md
 │   ├── 0002-the-papers-rhythm-without-timing-settings.md
-│   └── 0003-the-persons-input-alone-as-presence.md
+│   ├── 0003-the-persons-input-alone-as-presence.md
+│   └── 0004-any-input-read-at-each-tick.md
 ├── lib/core/
 └── packages/
     ├── claude/

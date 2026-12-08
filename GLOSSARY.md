@@ -14,7 +14,7 @@ _Avoid_: block, work block, work period
 Four pomodoros, the first after a long break; once the fourth is up, a long break is due.
 
 **Break**:
-3 minutes or more away: with no input that counts, though the agent may be at work, with the screen locked, or in a gap. Its length runs from the person's own last input; the next pomodoro starts once the person is back.
+3 minutes or more away: with no input, though the agent may be at work, with the screen locked, or in a gap. Its length runs from the person's own last input; the next pomodoro starts once the person is back.
 
 **Short break**:
 A break of 3 up to 15 minutes, the paper's 3 to 5 and longer; the set carries on.
@@ -29,16 +29,13 @@ A break that comes 5 minutes or more after the pomodoro is up, its stretch 30 mi
 3 minutes or more with no tick in any session of the agent, as with a closed lid or no session open.
 
 **Tick**:
-One look at the clock and the screen lock, every minute and at the moment a break would begin.
+One look at the clock, the input idle time and the screen lock, every 10 seconds.
 
-**Input that counts**:
-Keyboard or mouse input that macOS's idle time shows in 3 of its looks, one every 10 seconds, within a minute, or a prompt the person sends. Input under the lock screen waits for the screen to be unlocked.
-
-**Stray input**:
-A key, a click, a scroll or a mouse nudge, the person's or a keep-awake app's jiggler, that isn't input that counts: it neither holds off a break nor ends one.
+**Input**:
+Keyboard or mouse input that macOS's idle time shows at a tick, a single key or a keep-awake app's jiggler too, or a prompt the person sends. Input under the lock screen doesn't count until a tick sees the screen unlocked.
 
 **Activity**:
-The main loop's prompt, reply, or tool call as it starts and as it ends. Only a prompt the person sends is them being there, as input that counts; the rest neither holds off a break nor ends one, so a break can be taken while the agent works, and watching it work without input for 3 minutes is one too. It picks the repository the tally credits; a subagent's doesn't. Where there's no system idle time to read (Linux, Windows, SSH), the person's prompts are the only input.
+The main loop's prompt, reply, or tool call as it starts and as it ends. Only a prompt the person sends is them being there, as input; the rest neither holds off a break nor ends one, so a break can be taken while the agent works, and watching it work without input for 3 minutes is one too. It picks the repository the tally credits; a subagent's doesn't. Where there's no system idle time to read (Linux, Windows, SSH), the person's prompts are the only input.
 
 **Quiet**:
 What `/pomodoro quiet` turns on, for a meeting or a demo: the count goes on, but nothing asks for a break, and sitting still is never one. A lock or a gap long enough to make a break ends it, and so does the command again; otherwise it ends by itself a set after it began: 4 **Pomodoros** and the 3 short **Breaks** between, 109 minutes.

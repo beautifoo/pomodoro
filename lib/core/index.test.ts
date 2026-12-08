@@ -8,7 +8,6 @@ import {
 	DEFAULTS,
 	type Host,
 	LOCK,
-	looked,
 	MINUTE,
 	type Settings,
 	type Stored,
@@ -20,6 +19,7 @@ import {
 import { type Language, messages } from './messages'
 
 const T0 = 1_700_000_000_000
+const TICK = 10_000
 const DAY = 24 * 60 * MINUTE
 // 9:00 local time on the day after T0's, and `minutes` after it: the tally's days are local time.
 const NINE = new Date(T0 + DAY).setHours(9, 0, 0, 0)
@@ -138,7 +138,6 @@ function world({
 	const keeps: number[] = []
 	const host: Host = {
 		now: async () => now,
-		after: (ms, fn) => schedule({ at: now + ms, fn }),
 		every: (ms, fn) => schedule({ at: now + ms, every: ms, fn }),
 		load: async (key) => store[key] as Stored[typeof key] | undefined,
 		save: async (key, value) => {
@@ -338,28 +337,11 @@ test('a gap with no tick (sleep, no session open) counts as a break', async () =
 	expect(w.notified.length).toBe(1)
 })
 
-// Away for just over 2 minutes, each tick asks for a wake at the moment the break would start, and replaces the wake
-// before: once the minute's tick finds the break, one wake is left to run.
-test("one wake is pending at most: the ticks don't pile up while a break is near", async () => {
-	const w = world({ idle: inputs([T0 - 2 * MINUTE - 500]) })
+test('stop cancels the clock, and no tick runs after it', async () => {
+	const w = world()
 	const pomodoro = start(w)
 	await w.settle()
-	for (let i = 0; i < 3; i++) {
-		await w.advance(5_000)
-		await pomodoro.tick()
-	}
-	// The minute's clock, the looks and one wake.
-	expect(w.pending()).toBe(3)
-	const before = w.shows.length
-	await w.advance(MINUTE)
-	expect(w.shows.length - before).toBe(2)
-})
-
-test('stop cancels the clock, the looks and the wake, and no tick runs after it', async () => {
-	const w = world({ idle: () => 2 * MINUTE + 500 })
-	const pomodoro = start(w)
-	await w.settle()
-	expect(w.pending()).toBe(3)
+	expect(w.pending()).toBe(1)
 	pomodoro.stop()
 	expect(w.pending()).toBe(0)
 	const [shown, ran] = [w.shows.length, w.runs.length]
@@ -368,7 +350,7 @@ test('stop cancels the clock, the looks and the wake, and no tick runs after it'
 
 	// Stopped while its first tick is under way: that tick carries out nothing, so a session that took its place doesn't
 	// see its count.
-	const early = world({ idle: () => 2 * MINUTE + 500 })
+	const early = world()
 	start(early).stop()
 	await early.advance(10 * MINUTE)
 	expect(early.shows.length).toBe(0)
@@ -386,9 +368,15 @@ test("over SSH ioreg never runs: the person's prompts stand in, and 3 minutes wi
 		await pomodoro.activity(true)
 	}
 	expect(w.runs).toEqual([])
-	// No prompt before the first tick: nothing to say the person was there, nor how long they were away.
-	expect(w.shows.map((show) => show.label)).toEqual([
+	// No prompt before the first tick: nothing to say the person was there, nor how long they were away. Each label once,
+	// as it changed.
+	expect(
+		w.shows
+			.map(({ label }) => label)
+			.filter((label, i, all) => i === 0 || label !== all.at(i - 1)),
+	).toEqual([
 		'🍅 on a break',
+		'🍅 1 of 4 · 0/25m',
 		'🍅 1 of 4 · 1/25m',
 		'🍅 1 of 4 · 2/25m',
 		'🍅 on a break',
@@ -868,7 +856,8 @@ test('locking the screen for 3 minutes ends quiet, a gap too', async () => {
 	await locked.set(T0 + 13 * MINUTE)
 	expect(locked.label()).toBe('🍅 on a break')
 
-	// The lid closed at 5 minutes for 5, and in use again from when it opens: quiet stays off after the return.
+	// The lid closed at 5 minutes for 5, and in use again from when it opens: the gap was a break, and quiet stays off
+	// after the return.
 	const gap = world({
 		idle: inputs([
 			...steady(T0, T0 + 5 * MINUTE),
@@ -880,14 +869,12 @@ test('locking the screen for 3 minutes ends quiet, a gap too', async () => {
 	await closed.command('quiet')
 	await gap.set(T0 + 5 * MINUTE)
 	gap.sleep(5 * MINUTE)
-	await gap.advance(10_000)
-	expect(gap.label()).toBe('🍅 on a break')
-	await gap.advance(MINUTE)
+	await gap.advance(TICK)
 	expect(gap.label()).toBe('🍅 1 of 4 · 0/25m')
 })
 
-// The last tick can come up to a minute before the lid closes: the time away runs from the session's own last look, so
-// 2 minutes 30 seconds is no break wherever it falls in the minute, typing around it or sitting still with quiet on.
+// The last tick comes up to 10 seconds before the lid closes, so 2 minutes 30 seconds is no break wherever it falls,
+// typing around it or sitting still with quiet on.
 test('a lid closed for 2 minutes 30 seconds is no break, and quiet stays on', async () => {
 	for (const closedAt of [5_000, 30_000, 50_000].map((s) => 10 * MINUTE + s))
 		for (const [quiet, isTyping] of [
@@ -914,8 +901,7 @@ test('a lid closed for 2 minutes 30 seconds is no break, and quiet stays on', as
 			await w.set(T0 + closedAt)
 			w.sleep(150_000)
 			await w.set(T0 + 20 * MINUTE)
-			// The ticks run 2 minutes 30 seconds later than before, the last at 19:30.
-			expect(w.label()).toBe(`🍅 ${quiet ? 'quiet · ' : ''}1 of 4 · 19/25m`)
+			expect(w.label()).toBe(`🍅 ${quiet ? 'quiet · ' : ''}1 of 4 · 20/25m`)
 			// No break in the tally, and no pomodoro up yet.
 			expect(w.store.tally).toBeUndefined()
 			expect((w.store.timer as Timer).quietAt != null).toBe(quiet)
@@ -943,52 +929,13 @@ test('then quiet ends by itself, and the alert comes at once', async () => {
 	])
 })
 
-// A keep-awake app's jiggler nudges the mouse each minute: seen by one look, it never counts.
-test("a jiggler's nudge every minute neither holds off a break nor ends one", async () => {
-	// In use to 29 minutes in, then only the nudge, 12 seconds into each minute, and in use again from 40.
+// Any input is the person there, a stray key or a jiggler's nudge too.
+test('a single key ends a break', async () => {
 	const w = world({
-		idle: inputs([
-			...steady(T0, T0 + 29 * MINUTE),
-			...Array.from({ length: 11 }, (_, i) => T0 + (29 + i) * MINUTE + 12_000),
-			...steady(T0 + 40 * MINUTE, T0 + 45 * MINUTE),
-		]),
-	})
-	start(w)
-	await w.set(T0 + 33 * MINUTE)
-	expect(w.label()).toBe('🍅 on a break')
-	await w.set(T0 + 39 * MINUTE)
-	expect(w.label()).toBe('🍅 on a break')
-	// Back from the nudge at 39:12, which the looks of the return take in.
-	await w.set(T0 + 41 * MINUTE)
-	expect(w.label()).toBe('🍅 2 of 4 · 1/25m')
-})
-
-test('a stray key, or a click, never ends a break', async () => {
-	const w = world({
-		idle: inputs([
-			...steady(T0, T0 + 10 * MINUTE),
-			T0 + 14 * MINUTE,
-			T0 + 14 * MINUTE + 30_000,
-		]),
-	})
-	start(w)
-	await w.set(T0 + 16 * MINUTE)
-	expect(w.label()).toBe('🍅 on a break')
-})
-
-test('input seen in three looks within a minute counts', async () => {
-	const w = world({
-		idle: inputs([
-			...steady(T0, T0 + 10 * MINUTE),
-			T0 + 14 * MINUTE + 5_000,
-			T0 + 14 * MINUTE + 15_000,
-			T0 + 14 * MINUTE + 25_000,
-		]),
+		idle: inputs([...steady(T0, T0 + 10 * MINUTE), T0 + 14 * MINUTE]),
 	})
 	start(w)
 	await w.set(T0 + 14 * MINUTE)
-	expect(w.label()).toBe('🍅 on a break')
-	await w.set(T0 + 15 * MINUTE)
 	expect(w.label()).toBe('🍅 1 of 4 · 0/25m')
 })
 
@@ -1003,18 +950,6 @@ test('scrolling now and then while reading holds off a break', async () => {
 	expect(w.label()).toBe('🍅 1 of 4 · 10/25m')
 })
 
-test("an input every 30 seconds doesn't hold off a break", async () => {
-	// One press every 30 seconds, as when answering the agent's prompts or paging through a diff.
-	const w = world({
-		idle: inputs(Array.from({ length: 17 }, (_, i) => T0 + i * 30_000)),
-	})
-	start(w)
-	await w.set(T0 + 2 * MINUTE)
-	expect(w.label()).toBe('🍅 1 of 4 · 2/25m')
-	await w.set(T0 + 8 * MINUTE)
-	expect(w.label()).toBe('🍅 on a break')
-})
-
 test('3 minutes away is a break, 2 minutes 59 is not', async () => {
 	// In use to 10 minutes in.
 	const w = world({ idle: inputs(steady(T0, T0 + 10 * MINUTE)) })
@@ -1026,9 +961,7 @@ test('3 minutes away is a break, 2 minutes 59 is not', async () => {
 	expect(w.label()).toBe('🍅 on a break')
 })
 
-// Input counts only once three looks have seen it, so the tick at 3 minutes can find a break the person came back from
-// just before: less than 3 minutes away, the stretch goes on.
-test('2 minutes 40 seconds away is no break, though the input after it counts only later', async () => {
+test('2 minutes 40 seconds away is no break', async () => {
 	// In use to 10 minutes in, away for 2 minutes 40 seconds, then in use again.
 	const w = world({
 		idle: inputs([
@@ -1044,41 +977,8 @@ test('2 minutes 40 seconds away is no break, though the input after it counts on
 	])
 })
 
-// Another session's input can end this one's break before its own looks see the return: what it read at the last
-// return is never taken for this one.
-test('a break forgets when the person came back from the last one', () => {
-	let state: Parameters<typeof tick>[0] = {
-		lastActivity: 0,
-		looks: [],
-		awaitingSummary: false,
-	}
-	// Looks that each see input at `seconds` in, and ticks at `times`.
-	const looks = (...seconds: number[]) => {
-		for (const s of seconds) state = looked(state, T0 + s * 1_000, 0)
-	}
-	const ticks = (...times: number[]) => {
-		for (const now of times)
-			state = tick(
-				state,
-				{ now, timer: {}, repo: null, isLocked: false, awakeAt: 0 },
-				DEFAULTS,
-				'en',
-			).state
-	}
-	// Input that counts to 30 seconds in, then a break.
-	looks(0, 10, 20, 30)
-	ticks(T0 + 3.5 * MINUTE)
-	expect(state.backAt).toBeUndefined()
-	// Back 4 minutes in, from the first of three looks that saw input.
-	looks(240, 250, 260)
-	expect(state.backAt).toBe(T0 + 4 * MINUTE)
-	// Away again: the next break forgets that return.
-	ticks(T0 + 4.5 * MINUTE, T0 + 7.5 * MINUTE)
-	expect(state.backAt).toBeUndefined()
-})
-
 test("a reload while the person is away doesn't end their break", async () => {
-	// 26 minutes into a pomodoro, last input 2 minutes ago: the first look says so, and counts at once.
+	// 26 minutes into a pomodoro, last input 2 minutes ago: the first tick reads it.
 	const leftAt = T0 - 2 * MINUTE
 	const w = world({
 		idle: inputs([leftAt]),
@@ -1153,17 +1053,18 @@ test('a short lock is nothing, a lock of 3 minutes is a break', async () => {
 	expect(w.label()).toBe('🍅 on a break')
 })
 
-test("typing the password after a lock doesn't end the break", async () => {
+// The password typed to unlock is the person back.
+test('unlocking the screen ends the break', async () => {
 	const w = world({
 		idle: inputs([
 			...steady(T0, T0 + 10 * MINUTE),
 			...[51, 52, 53, 54, 55].map((s) => T0 + 14 * MINUTE + s * 1_000),
 		]),
-		locked: (now) => now >= T0 + 10 * MINUTE && now < T0 + 14 * MINUTE + 50_000,
+		locked: (now) => now >= T0 + 10 * MINUTE && now < T0 + 14 * MINUTE + 55_000,
 	})
 	start(w)
-	await w.set(T0 + 16 * MINUTE)
-	expect(w.label()).toBe('🍅 on a break')
+	await w.set(T0 + 15 * MINUTE)
+	expect(w.label()).toBe('🍅 1 of 4 · 0/25m')
 })
 
 // Under the lock screen the main agent may still work, and keys (a fumbled password, a jiggler) still reach ioreg.
@@ -1176,7 +1077,8 @@ test("while the screen is locked, neither input nor the main agent's work holds 
 		locked: (now) => now >= T0 + 10 * MINUTE && now < T0 + 15 * MINUTE,
 	})
 	const pomodoro = start(w)
-	for (let at = T0 + 10 * MINUTE; at <= T0 + 15 * MINUTE; at += 30_000) {
+	// Until just before the unlock.
+	for (let at = T0 + 10 * MINUTE; at < T0 + 15 * MINUTE; at += 30_000) {
 		await w.set(at)
 		await pomodoro.activity(true)
 	}
@@ -1188,11 +1090,11 @@ test("a check-in due before the Mac slept isn't sent after it wakes", async () =
 	const pomodoro = start(w)
 	await w.set(T0 + 26 * MINUTE)
 	expect(w.shows.at(-1)?.warning).toBe('🍅 26m, time for a break')
-	// Asleep for an hour: on waking, a tool call comes before the minute's tick.
+	// Asleep for an hour, and the keyboard in use on waking: a tool call comes before the clock's tick.
 	w.sleep(60 * MINUTE)
 	await pomodoro.activity(true)
 	expect(await pomodoro.toolResult(true)).toEqual({})
-	expect(w.label()).toBe('🍅 on a break')
+	expect(w.label()).toBe('🍅 1 of 4 · 0/25m')
 })
 
 test("a tool result right after waking doesn't send the check-in due before the sleep", async () => {
@@ -1276,14 +1178,14 @@ test("a break's length counts from the person's own last input", async () => {
 		await w.set(at)
 		await pomodoro.activity(true)
 	}
-	await w.set(T0 + 32 * MINUTE)
+	await w.set(T0 + 31 * MINUTE)
 	expect(w.label()).toBe('🍅 on a break')
 	expect((w.store.timer as Timer).breakStart).toBe(T0 + 10 * MINUTE)
 	await w.set(T0 + 33 * MINUTE)
 	expect(w.label()).toBe('🍅 1 of 4 · 1/25m')
 })
 
-// A reload's first look counts at once, a stray key 5 minutes ago too: the break goes on from when it began.
+// The first tick after a reload reads the input before it, a key 5 minutes ago too: the break goes on from when it began.
 test('a break keeps its start through a reload', async () => {
 	const w = world({
 		idle: inputs([T0 - 20 * MINUTE, T0 - 5 * MINUTE]),
@@ -1301,12 +1203,10 @@ test('a break keeps its start through a reload', async () => {
 	expect((w.store.timer as Timer).breakStart).toBe(T0 - 20 * MINUTE)
 })
 
-// The tick that first sees the screen unlocked, the minute's or the wake at the 3-minute mark, comes after the input
-// that followed the lock: that input counts from there.
+// The tick that first sees the screen unlocked reads the input that followed the lock.
 test('a lock of under 3 minutes is no break when the person is back right after it', async () => {
 	for (const [from, to] of [
 		[10 * MINUTE + 5_000, 12 * MINUTE + 5_000],
-		// Only the wake at 13:31 sees this one end.
 		[10 * MINUTE + 30_000, 13 * MINUTE + 5_000],
 	] as const) {
 		const w = world({
@@ -1324,13 +1224,8 @@ test('a lock of under 3 minutes is no break when the person is back right after 
 })
 
 test("a prompt is the person's own input: it ends a break", async () => {
-	// In use to 10 minutes in, then a 4-second prompt at 14, and only the main agent after it.
-	const w = world({
-		idle: inputs([
-			...steady(T0, T0 + 10 * MINUTE),
-			...steady(T0 + 13 * MINUTE + 56_000, T0 + 14 * MINUTE),
-		]),
-	})
+	// In use to 10 minutes in, then a prompt at 14 that ioreg doesn't see, and only the main agent after it.
+	const w = world({ idle: inputs(steady(T0, T0 + 10 * MINUTE)) })
 	const pomodoro = start(w)
 	await w.set(T0 + 14 * MINUTE)
 	expect(w.label()).toBe('🍅 on a break')
@@ -1362,7 +1257,7 @@ test("the count shows the pomodoro under way and the minutes into it, held once 
 	})
 })
 
-// Each return below comes 10 seconds into a minute, so the minute's tick after it is the first of the new pomodoro.
+// Each return below comes 10 seconds into a minute, so the tick then is the first of the new pomodoro.
 test("a pomodoro cut short doesn't count", async () => {
 	// In use for 20 minutes, then away for 4.
 	const w = world({
@@ -1450,8 +1345,7 @@ test('a closed lid for 15 minutes or more is a long break', async () => {
 	}
 })
 
-// The minute's tick comes up to a minute after waking, and three looks of the input after it count in 20 seconds; the
-// break still begins at the last input before the lid closed.
+// The break begins at the last input before the lid closed.
 test('a lid closed right after a pomodoro keeps it, and under 15 minutes keeps the set', async () => {
 	for (const [closedAt, closed] of [
 		[25 * MINUTE + 10_000, 5],
@@ -1545,44 +1439,31 @@ test('a timer stored by 0.6 still loads', async () => {
 	expect(w.label()).toBe('🍅 1 of 4 · 10/25m')
 })
 
-// A return read before the break began (a stray look, another session's) isn't this break's, and a break found before
-// any activity (at 0, off macOS) began long ago: either way, 20 minutes or more away from a set two pomodoros in.
-test('the return is never before the break began, and a break from 0 is a long one', () => {
+// A break found before any input (at 0, off macOS) began long ago: back from it, a set two pomodoros in starts over.
+test('a break from 0 is a long one', () => {
 	const now = T0 + 20 * MINUTE
-	for (const [backAt, breakStart] of [
-		[T0 - MINUTE, T0],
-		[undefined, 0],
-	] as const) {
-		const { effects } = tick(
-			{
-				lastActivity: 0,
-				looks: [],
-				awaitingSummary: false,
-				lastInputThatCounts: now - 10_000,
-				backAt,
+	const { effects } = tick(
+		{ lastActivity: 0, awaitingSummary: false, lastInput: now - 10_000 },
+		{
+			now,
+			timer: {
+				blockStart: T0 - 30 * MINUTE,
+				done: 1,
+				seenAt: now - TICK,
+				lastInput: 0,
+				breakStart: 0,
 			},
-			{
-				now,
-				timer: {
-					blockStart: T0 - 30 * MINUTE,
-					done: 1,
-					seenAt: now - MINUTE,
-					lastInput: breakStart,
-					breakStart,
-				},
-				repo: null,
-				isLocked: false,
-				awakeAt: now - MINUTE,
-			},
-			DEFAULTS,
-			'en',
-		)
-		expect(effects).toContainEqual({
-			type: 'show',
-			label: '🍅 1 of 4 · 0/25m',
-			warning: undefined,
-		})
-	}
+			repo: null,
+			isLocked: false,
+		},
+		DEFAULTS,
+		'en',
+	)
+	expect(effects).toContainEqual({
+		type: 'show',
+		label: '🍅 1 of 4 · 0/25m',
+		warning: undefined,
+	})
 })
 
 // The word is the product's name, in every language.

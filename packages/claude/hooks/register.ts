@@ -25,10 +25,6 @@ let language: Language = 'en'
 function host($: EngineInterface): Host {
 	return {
 		now: () => $.clock.now(),
-		after: (ms, fn) => {
-			const timer = $.clock.after(ms, fn)
-			return () => timer.cancel()
-		},
 		every: (ms, fn) => {
 			const timer = $.clock.every(ms, fn)
 			return () => timer.cancel()
