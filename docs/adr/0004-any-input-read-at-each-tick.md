@@ -1,5 +1,7 @@
 # Any input, read at each tick
 
+_Its cost, a jiggler holding off every break, is removed by [ADR 0005](0005-input-software-posted-is-no-presence.md)._
+
 _This reverses the part of [ADR 0002](0002-the-papers-rhythm-without-timing-settings.md) on looks at `ioreg` every 10 seconds._
 
 Input counted only once 3 looks at `ioreg`, one every 10 seconds, saw it within a minute. That filtered out a stray key and the nudge a keep-awake app's mouse jiggler gives every minute. It took a second timer per session, a list of looks, a separate return time, and a wake that ticked at the exact moment a break began, since the tick came once a minute. Now one tick every 10 seconds reads the idle time and the screen lock, and any input counts. There are no looks and no wake. A break of just over 3 minutes still lands on a tick.

@@ -9,6 +9,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
+	ASSERTIONS,
 	CHIME,
 	type CheckIn,
 	IOREG,
@@ -20,11 +21,11 @@ import {
 const pi = resolve('packages/pi/node_modules/@earendil-works/pi-coding-agent')
 const { version, bin } = await Bun.file(`${pi}/package.json`).json()
 
-// Stand-ins for ioreg and afplay, first on Pi's PATH: each records its arguments, and ioreg takes a second,
+// Stand-ins for ioreg, pmset and afplay, first on Pi's PATH: each records its arguments, and ioreg takes a second,
 // as the real one can, then reports no idle time and an unlocked screen. So every machine runs the same test, a tick Pi
 // doesn't wait for loses the race to the first tool result, and nothing shows or plays.
 const fakes = await mkdtemp(join(tmpdir(), 'pi-smoke-fakes-'))
-for (const name of ['ioreg', 'afplay'])
+for (const name of ['ioreg', 'pmset', 'afplay'])
 	await writeFile(
 		join(fakes, name),
 		`#!/usr/bin/env node
@@ -249,7 +250,7 @@ for (const [settings, expected, what] of [
 			ticked: true,
 			alerted: true,
 			logged: ['Pomodoro: wrote a.txt and b.txt.'],
-			calls: [IOREG, LOCK, CHIME],
+			calls: [IOREG, LOCK, ASSERTIONS, CHIME],
 			crashed: false,
 		},
 		'the check-in came due with a tick that alerted, rode the first tool result, reached the model once, and its summary was logged',
@@ -263,7 +264,7 @@ for (const [settings, expected, what] of [
 			ticked: true,
 			alerted: false,
 			logged: ['Pomodoro: wrote a.txt and b.txt.'],
-			calls: [IOREG, LOCK],
+			calls: [IOREG, LOCK, ASSERTIONS],
 			crashed: false,
 		},
 		"the check-in wasn't given again in a run that continued the session that got it",

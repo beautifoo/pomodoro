@@ -56,12 +56,13 @@ interface State {
 	awaitingSummary: boolean
 }
 
-// A tick, with the stored timer, whether the screen is locked, and macOS's input idle time (undefined: none, as off
-// macOS or over SSH).
+// A tick, with the stored timer, whether the screen is locked, whether software posted the last input, and macOS's input
+// idle time (undefined: none, as off macOS or over SSH).
 interface Tick {
 	now: number
 	timer: Timer
 	isLocked: boolean
+	isPosted: boolean
 	idleMs?: number
 }
 
@@ -107,6 +108,12 @@ function ioregIdleMs(stdout: string) {
 // The command that says whether the screen is locked (about 24 ms), in its "IOConsoleLocked" key, which Apple doesn't
 // document.
 export const LOCK = ['ioreg', '-n', 'Root', '-d', '1']
+
+// The command that names the source of the last input (about 20 ms), in WindowServer's "UserIsActive" assertion, which
+// Apple doesn't document either: input that software posted, as a mouse jiggler's nudge, is a `tickle.nxevent`; real
+// input names its device.
+export const ASSERTIONS = ['pmset', '-g', 'assertions']
+const POSTED = /UserIsActive named: "[^"]*\.nxevent/
 
 // An alert's chime (macOS).
 export const CHIME = ['afplay', '/System/Library/Sounds/Glass.aiff']
@@ -210,25 +217,33 @@ export function createInstance(
 		if (hasSound) await host.run(CHIME).catch(() => {})
 	}
 
+	// A command's output, '' when it can't run.
+	const output = async (argv: readonly string[]) => {
+		try {
+			return await host.run(argv, 5_000)
+		} catch {
+			return ''
+		}
+	}
+
 	async function runTick() {
 		const now = await host.now()
 		lastTickAt = now
 		// ioreg sees the console's input, not an SSH session's. Where it gives nothing (not macOS) the person's prompts stand
-		// in, and nothing is locked.
-		const idleMs = remote
-			? undefined
-			: ioregIdleMs(await host.run(IOREG, 5_000).catch(() => ''))
+		// in, nothing is locked and nothing is posted.
+		const idleMs = remote ? undefined : ioregIdleMs(await output(IOREG))
 		const isLocked =
 			idleMs !== undefined &&
-			(await host.run(LOCK, 5_000).catch(() => '')).includes(
-				'"IOConsoleLocked" = Yes',
-			)
+			(await output(LOCK)).includes('"IOConsoleLocked" = Yes')
+		const isPosted =
+			idleMs !== undefined && POSTED.test(await output(ASSERTIONS))
 		const next = tick(
 			state,
 			{
 				now,
 				timer: (await host.load('timer')) ?? {},
 				isLocked,
+				isPosted,
 				idleMs,
 			},
 			settings,
@@ -345,19 +360,21 @@ const tomato = (settings: Settings, word = '') =>
 // Exported for its tests, which read the state an instance keeps to itself.
 export function tick(
 	previous: State,
-	{ now, timer, isLocked, idleMs }: Tick,
+	{ now, timer, isLocked, isPosted, idleMs }: Tick,
 	settings: Settings,
 	language: Language,
 ): { state: State; effects: Effect[] } {
 	const text = messages[language]
-	// The lock, kept from the first tick that saw it. Any input counts, a stray key or a jiggler's nudge too, but not under
-	// the lock screen (a fumbled password): the first tick that sees the screen unlocked reads the input of the return.
+	// The lock, kept from the first tick that saw it. Any input counts, a stray key too, but not under the lock screen (a
+	// fumbled password), nor what software posted (a jiggler's nudge): the first tick that sees the screen unlocked, or a
+	// device named, reads the input of the return.
 	const lockedSince = isLocked ? (previous.lockedSince ?? now) : undefined
 	const state = {
 		...previous,
 		lockedSince,
 		...(idleMs !== undefined &&
-			!isLocked && {
+			!isLocked &&
+			!isPosted && {
 				lastInput: Math.max(previous.lastInput ?? 0, now - idleMs),
 			}),
 	}

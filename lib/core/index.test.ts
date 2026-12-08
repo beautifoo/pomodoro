@@ -86,15 +86,17 @@ test('settingsFrom names every value of the wrong kind, takes an empty one as le
 type Pending = { at: number; every?: number; fn: () => void }
 
 // An agent in memory: a clock at T0, the store (open to the test, which ages it to stand for a stretch with no tick),
-// ioreg reporting `idle(now)` (null: no ioreg) and whether the screen is `locked(now)`, the
-// agent's own alert, and what the host was asked to do.
+// ioreg reporting `idle(now)` (null: no ioreg) and whether the screen is `locked(now)`, pmset saying whether software
+// `posted(now)` the last input, the agent's own alert, and what the host was asked to do.
 function world({
 	idle = () => 0,
 	locked = () => false,
+	posted = () => false,
 	seed = {},
 }: {
 	idle?: (now: number) => number | null
 	locked?: (now: number) => boolean
+	posted?: (now: number) => boolean
 	seed?: Record<string, unknown>
 } = {}) {
 	let now = T0
@@ -118,6 +120,8 @@ function world({
 		},
 		run: async (argv) => {
 			runs.push(argv)
+			if (argv[0] === 'pmset')
+				return `   pid 389(WindowServer): [0x1] 00:00:01 UserIsActive named: "com.apple.iohideventsystem.queue.tickle${posted(now) ? '.nxevent service:IOHIDSystem pid:42 process:Jiggler' : ' serviceID:1 service:AppleHIDKeyboardEventDriverV2 eventType:3'}"\n`
 			if (argv[0] !== 'ioreg') return ''
 			const ms = idle(now)
 			if (ms === null) throw new Error('no ioreg')
@@ -206,7 +210,7 @@ const steady = (from: number, to: number) =>
 	Array.from({ length: (to - from) / 2_000 + 1 }, (_, i) => from + i * 2_000)
 
 // The chimes the alerts ran.
-const sounds = (w: World) => w.runs.filter((argv) => argv[0] !== 'ioreg')
+const sounds = (w: World) => w.runs.filter((argv) => argv[0] === 'afplay')
 
 const texts = (checkIns: unknown) => (checkIns as CheckIn[]).map((c) => c.text)
 
@@ -847,7 +851,7 @@ test('then quiet ends by itself, and the alert comes at once', async () => {
 	])
 })
 
-// Any input is the person there, a stray key or a jiggler's nudge too.
+// Any input is the person there, a stray key too.
 test('a single key ends a break', async () => {
 	const w = world({
 		idle: inputs([...steady(T0, T0 + 10 * MINUTE), T0 + 14 * MINUTE]),
@@ -855,6 +859,21 @@ test('a single key ends a break', async () => {
 	start(w)
 	await w.set(T0 + 14 * MINUTE)
 	expect(w.label()).toBe('🍅 1 of 4 · 0/25m')
+})
+
+// A keep-awake app's jiggler nudges the mouse once a minute through software, which pmset names as posted.
+test("a jiggler's nudge doesn't hold off a break", async () => {
+	const nudges = Array.from(
+		{ length: 5 },
+		(_, i) => T0 + (10 + i) * MINUTE + 12_000,
+	)
+	const w = world({
+		idle: inputs([...steady(T0, T0 + 10 * MINUTE), ...nudges]),
+		posted: (now) => now >= T0 + 10 * MINUTE + 12_000,
+	})
+	start(w)
+	await w.set(T0 + 14 * MINUTE)
+	expect(w.label()).toBe('🍅 on a break')
 })
 
 test('scrolling now and then while reading holds off a break', async () => {
@@ -1270,6 +1289,7 @@ test('a break from 0 is a long one', () => {
 				breakStart: 0,
 			},
 			isLocked: false,
+			isPosted: false,
 		},
 		DEFAULTS,
 		'en',

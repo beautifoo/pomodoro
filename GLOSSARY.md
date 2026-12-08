@@ -32,7 +32,7 @@ A break that comes 5 minutes or more after the pomodoro is up, its stretch 30 mi
 One look at the clock, the input idle time and the screen lock, every 10 seconds.
 
 **Input**:
-Keyboard or mouse input that macOS's idle time shows at a tick, a single key or a keep-awake app's jiggler too, or a prompt the person sends. Input under the lock screen doesn't count until a tick sees the screen unlocked.
+Keyboard or mouse input that macOS's idle time shows at a tick, a single key too, or a prompt the person sends. Input that software posted, as a keep-awake app's jiggler, doesn't count. Input under the lock screen doesn't count until a tick sees the screen unlocked.
 
 **Activity**:
 The main loop's prompt, reply, or tool call as it starts and as it ends. Only a prompt the person sends is them being there, as input; the rest neither holds off a break nor ends one, so a break can be taken while the agent works, and watching it work without input for 3 minutes is one too. Where there's no system idle time to read (Linux, Windows, SSH), the person's prompts are the only input.

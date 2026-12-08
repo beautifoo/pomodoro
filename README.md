@@ -59,7 +59,7 @@ In Pi, the count and the break warning share one entry at the foot of the screen
 
 You never start or stop the timer:
 - 3 minutes with no keyboard or mouse input (macOS idle time) counts as a break, and 15 minutes or more as a long one, which starts a new set. The next pomodoro starts when you're back.
-- Any input counts, a single key or click too, and so does a prompt you send. A keep-awake app's mouse jiggler counts as well, so while one runs, lock the screen to take a break.
+- Any input counts, a single key or click too, and so does a prompt you send. Input that software posts, as a keep-awake app's mouse jiggler does, doesn't count.
 - Claude's own work, its replies and its tool calls, doesn't count as you being there, so you can take a break while it works. Watching it for 3 minutes without touching anything is a break too. A break's length runs from your own last input.
 - Locking the screen starts the time away at once, and holds the alerts; 3 minutes locked is a break. Input under the lock screen doesn't end it; unlocking does.
 - Idle time is this Mac's own: 3 minutes spent on another computer counts as a break, unless you use this Mac's keyboard or trackpad in between (Universal Control included).
