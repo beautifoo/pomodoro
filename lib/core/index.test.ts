@@ -114,7 +114,7 @@ type Pending = { at: number; every?: number; fn: () => void }
 
 // An agent in memory: a clock at T0, the store (open to the test, which ages it to stand for a stretch with no tick),
 // ioreg reporting `idle(now)` (null: no ioreg) and whether the screen is `locked(now)`, a repository at /code/app, the
-// agent's own alert, its toast, and what the host was asked to do.
+// agent's own alert, and what the host was asked to do.
 function world({
 	idle = () => 0,
 	locked = () => false,
@@ -135,7 +135,6 @@ function world({
 	const runs: (readonly string[])[] = []
 	const shows: { label: string; warning?: string }[] = []
 	const notified: string[] = []
-	const toasts: string[] = []
 	const keeps: number[] = []
 	const host: Host = {
 		now: async () => now,
@@ -161,9 +160,6 @@ function world({
 		},
 		notify: async (text, mark) => {
 			notified.push(`${mark}${text}`)
-		},
-		toast: (text) => {
-			toasts.push(text)
 		},
 		keep: (kept) => {
 			keeps.push(kept)
@@ -197,7 +193,6 @@ function world({
 		runs,
 		shows,
 		notified,
-		toasts,
 		keeps,
 		now: () => now,
 		set,
@@ -398,7 +393,6 @@ test("over SSH ioreg never runs: the person's prompts stand in, and 3 minutes wi
 		'🍅 1 of 4 · 2/25m',
 		'🍅 on a break',
 	])
-	expect(w.toasts).toEqual([])
 })
 
 test("one check-in per pomodoro, so one until a break, on a main-loop tool result, kept so that a reloaded instance doesn't give it again", async () => {
@@ -604,7 +598,6 @@ test('a pomodoro cut short by a break is not in the tally', async () => {
 	})
 	const pomodoro = start(w)
 	await w.set(nine(30))
-	expect(w.toasts).toEqual(['🍅 Back after 5m · pomodoro 1 of 4'])
 	expect(await pomodoro.command('today')).toBe('Today: no pomodoros yet.')
 })
 
@@ -689,26 +682,6 @@ test("the night before the first pomodoro is no long break, and its stretch not 
 	expect(await pomodoro.command('today')).toBe(
 		'Today: 🍅 2 pomodoros (yesterday 1), 1 long break, 1 late break, longest 45m',
 	)
-})
-
-test('no back toast after the night, one after a break the same day', async () => {
-	// The evening before, in use from 20:00 to 20:50, then the lid closed for the night. In use from 8:00 to 8:45:30,
-	// away for 20 minutes, and in use again.
-	const evening = nine(-13 * 60)
-	const w = worldAt(evening, {
-		idle: inputs([
-			...steady(evening, evening + 50 * MINUTE),
-			...steady(nine(-60), nine(-15) + 30_000),
-			...steady(nine(5) + 10_000, nine(31)),
-		]),
-	})
-	start(w)
-	await w.set(evening + 50 * MINUTE)
-	w.sleep(nine(-60) - w.now())
-	await w.set(nine(-50))
-	expect(w.toasts).toEqual([])
-	await w.set(nine(31))
-	expect(w.toasts).toEqual(['🍅 Back after 19m · new set, pomodoro 1 of 4'])
 })
 
 test('a pomodoro at 23:50 counts for that day', async () => {
@@ -942,7 +915,6 @@ test('a lid closed for 2 minutes 30 seconds is no break, and quiet stays on', as
 			await w.set(T0 + 20 * MINUTE)
 			// The ticks run 2 minutes 30 seconds later than before, the last at 19:30.
 			expect(w.label()).toBe(`🍅 ${quiet ? 'quiet · ' : ''}1 of 4 · 19/25m`)
-			expect(w.toasts).toEqual([])
 			// No break in the tally, and no pomodoro up yet.
 			expect(w.store.tally).toBeUndefined()
 			expect((w.store.timer as Timer).quiet).toBe(quiet)
@@ -1089,7 +1061,6 @@ test('2 minutes 40 seconds away is no break, though the input after it counts on
 	start(w)
 	await w.set(T0 + 30 * MINUTE)
 	expect(w.label()).toBe('🍅 1 of 4 · 25/25m')
-	expect(w.toasts).toEqual([])
 	expect((w.store.tally as TallyEntry[]).map((entry) => entry.kind)).toEqual([
 		'pomodoro',
 	])
@@ -1267,7 +1238,8 @@ test('a break taken while the main agent works counts, though the agent is still
 		await w.set(at)
 		await pomodoro.activity(true)
 	}
-	expect(w.toasts).toEqual(['🍅 Back after 5m · pomodoro 1 of 4'])
+	// The stretch after the break began at the return.
+	expect((w.store.timer as Timer).blockStart).toBe(T0 + 15 * MINUTE)
 })
 
 test("a subagent's work doesn't take the repository the tally credits", async () => {
@@ -1635,42 +1607,6 @@ test('the return is never before the break began, and a break from 0 is a long o
 	}
 })
 
-// In use for 25 minutes, then away for `away` minutes and back `into` the minute after, in `sessions` sessions of one
-// agent: the toasts by 3 minutes after the return.
-async function toastsAfter(
-	away: number,
-	{
-		into = 10_000,
-		settings = {},
-		sessions = 1,
-	}: { into?: number; settings?: Partial<Settings>; sessions?: number } = {},
-) {
-	const backAt = T0 + (25 + away) * MINUTE + into
-	const w = world({
-		idle: inputs([
-			...steady(T0, T0 + 25 * MINUTE),
-			...steady(backAt, backAt + 5 * MINUTE),
-		]),
-	})
-	for (let i = 0; i < sessions; i++) start(w, settings)
-	await w.set(backAt + 3 * MINUTE)
-	return w.toasts
-}
-
-// Whole minutes away, rounded down as the count's are: back 10 or 50 seconds into the fifth minute is 4.
-test('coming back from a short break, a toast says how long and which pomodoro', async () => {
-	for (const into of [10_000, 50_000])
-		expect(await toastsAfter(4, { into })).toEqual([
-			'🍅 Back after 4m · pomodoro 2 of 4',
-		])
-})
-
-test('coming back from a long break, the toast says a new set begins', async () => {
-	expect(await toastsAfter(22)).toEqual([
-		'🍅 Back after 22m · new set, pomodoro 1 of 4',
-	])
-})
-
 // The word is the product's name, in every language.
 test('without the emoji, the footer says pomodoro in Russian and Chinese too', async () => {
 	for (const [language, label] of [
@@ -1682,12 +1618,6 @@ test('without the emoji, the footer says pomodoro in Russian and Chinese too', a
 		await w.advance(MINUTE)
 		expect(w.label()).toBe(label)
 	}
-})
-
-test('without the emoji, the toast has no tomato', async () => {
-	expect(await toastsAfter(4, { settings: { emoji: false } })).toEqual([
-		'Back after 4m · pomodoro 2 of 4',
-	])
 })
 
 test('without the emoji, the warning has no tomato', async () => {
@@ -1713,11 +1643,4 @@ test('without the emoji, the line that tells the person about the check-in has n
 	expect((await pomodoro.toolResult(true)).notice).toBe(
 		'Pomodoro: told the agent your pomodoro is up.',
 	)
-})
-
-// The tick that ends the break stores the timer without it, so the other session's tick has none to end.
-test('two sessions, one toast', async () => {
-	expect(await toastsAfter(4, { sessions: 2 })).toEqual([
-		'🍅 Back after 4m · pomodoro 2 of 4',
-	])
 })

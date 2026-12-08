@@ -27,9 +27,6 @@ export type Messages = {
 	dueLong: (minutes: number) => string
 	alert: (minutes: number) => string
 	alertLong: (minutes: number) => string
-	// Back from a break: the minutes away, and the pomodoro of the set taken up again, or a new set after a long break.
-	back: (minutes: number, position: number) => string
-	backLong: (minutes: number) => string
 	// The word before the count while quiet, and what /pomodoro quiet says as it turns quiet on, and off.
 	quiet: string
 	quietOn: string
@@ -55,10 +52,6 @@ const plural = (
 ) =>
 	`${count} ${forms[new Intl.PluralRules(locale).select(count)] ?? forms.other}`
 
-// Minutes away, in whole hours from 2 hours (a night away reads 14h, not 840m), with the units `m` and `h`.
-const away = (minutes: number, m: string, h: string) =>
-	minutes >= 120 ? `${Math.floor(minutes / 60)}${h}` : `${minutes}${m}`
-
 const en: Messages = {
 	description:
 		"Shows today's pomodoros and check-ins in this repository, or turns quiet on or off to hold the alerts during a meeting.",
@@ -74,10 +67,6 @@ const en: Messages = {
 		`${minutes} minutes without a break. Stand up and look away from the screen for 3 to 5 minutes.`,
 	alertLong: (minutes) =>
 		`${minutes} minutes without a break. Your set of 4 pomodoros is done: take a 15 to 30 minute break.`,
-	back: (minutes, position) =>
-		`Back after ${away(minutes, 'm', 'h')} · pomodoro ${position} of 4`,
-	backLong: (minutes) =>
-		`Back after ${away(minutes, 'm', 'h')} · new set, pomodoro 1 of 4`,
 	quiet: 'quiet',
 	quietOn:
 		'Quiet is on: no alerts or check-ins for 109 minutes, or until you run /pomodoro quiet again, or lock the screen or close the lid for 3 minutes. The count goes on.',
@@ -117,10 +106,6 @@ const it: Messages = {
 		`${plural('it', minutes, { one: 'minuto', other: 'minuti' })} senza pausa. Alzati e distogli lo sguardo dallo schermo per 3-5 minuti.`,
 	alertLong: (minutes) =>
 		`${plural('it', minutes, { one: 'minuto', other: 'minuti' })} senza pausa. Hai finito la serie di 4 pomodori: fai una pausa di 15-30 minuti.`,
-	back: (minutes, position) =>
-		`Di ritorno dopo ${away(minutes, ' min', ' ore')} · pomodoro ${position} di 4`,
-	backLong: (minutes) =>
-		`Di ritorno dopo ${away(minutes, ' min', ' ore')} · nuova serie, pomodoro 1 di 4`,
 	quiet: 'silenzio',
 	quietOn:
 		'Silenzio attivo: niente avvisi né check-in per 109 minuti, o finché non esegui di nuovo /pomodoro quiet, o blocchi lo schermo o chiudi il portatile per 3 minuti. Il conteggio continua.',
@@ -161,10 +146,6 @@ const de: Messages = {
 		`${plural('de', minutes, { one: 'Minute', other: 'Minuten' })} ohne Pause. Steh auf und schau 3 bis 5 Minuten vom Bildschirm weg.`,
 	alertLong: (minutes) =>
 		`${plural('de', minutes, { one: 'Minute', other: 'Minuten' })} ohne Pause. Deine Runde aus 4 Pomodoros ist geschafft: Mach 15 bis 30 Minuten Pause.`,
-	back: (minutes, position) =>
-		`Zurück nach ${away(minutes, ' min', ' Stunden')} · Pomodoro ${position} von 4`,
-	backLong: (minutes) =>
-		`Zurück nach ${away(minutes, ' min', ' Stunden')} · neue Runde, Pomodoro 1 von 4`,
 	quiet: 'stumm',
 	quietOn:
 		'Stumm geschaltet: keine Benachrichtigungen oder Check-ins für 109 Minuten, oder bis du /pomodoro quiet erneut ausführst oder 3 Minuten lang den Bildschirm sperrst oder den Laptop zuklappst. Die Zählung läuft weiter.',
@@ -205,10 +186,6 @@ const fr: Messages = {
 		`${plural('fr', minutes, { one: 'minute', other: 'minutes' })} sans pause. Levez-vous et détournez le regard de l'écran pendant 3 à 5 minutes.`,
 	alertLong: (minutes) =>
 		`${plural('fr', minutes, { one: 'minute', other: 'minutes' })} sans pause. Votre série de 4 pomodoros est terminée : faites une pause de 15 à 30 minutes.`,
-	back: (minutes, position) =>
-		`Absence de ${away(minutes, ' min', ' h')} · pomodoro ${position} sur 4`,
-	backLong: (minutes) =>
-		`Absence de ${away(minutes, ' min', ' h')} · nouvelle série, pomodoro 1 sur 4`,
 	quiet: 'silencieux',
 	quietOn:
 		"Mode silencieux activé : aucune alerte ni check-in pendant 109 minutes, ou jusqu'à ce que vous relanciez /pomodoro quiet, ou que vous verrouilliez l'écran ou fermiez le portable pendant 3 minutes. Le comptage continue.",
@@ -249,10 +226,6 @@ const es: Messages = {
 		`${plural('es', minutes, { one: 'minuto', other: 'minutos' })} sin descanso. Levántate y aparta la vista de la pantalla de 3 a 5 minutos.`,
 	alertLong: (minutes) =>
 		`${plural('es', minutes, { one: 'minuto', other: 'minutos' })} sin descanso. Tu serie de 4 pomodoros está completa: tómate un descanso de 15 a 30 minutos.`,
-	back: (minutes, position) =>
-		`De vuelta tras ${away(minutes, ' min', ' h')} · pomodoro ${position} de 4`,
-	backLong: (minutes) =>
-		`De vuelta tras ${away(minutes, ' min', ' h')} · nueva serie, pomodoro 1 de 4`,
 	quiet: 'silencio',
 	quietOn:
 		'Modo silencio activado: sin alertas ni check-ins durante 109 minutos, o hasta que vuelvas a ejecutar /pomodoro quiet, o bloquees la pantalla o cierres la tapa durante 3 minutos. El conteo sigue.',
@@ -295,10 +268,6 @@ const pt: Messages = {
 		`${plural('pt-PT', minutes, { one: 'minuto', other: 'minutos' })} sem pausa. Levante-se e desvie o olhar da tela por 3 a 5 minutos.`,
 	alertLong: (minutes) =>
 		`${plural('pt-PT', minutes, { one: 'minuto', other: 'minutos' })} sem pausa. Sua série de 4 pomodoros terminou: faça uma pausa de 15 a 30 minutos.`,
-	back: (minutes, position) =>
-		`De volta após ${away(minutes, ' min', ' h')} · pomodoro ${position} de 4`,
-	backLong: (minutes) =>
-		`De volta após ${away(minutes, ' min', ' h')} · nova série, pomodoro 1 de 4`,
 	quiet: 'silêncio',
 	quietOn:
 		'Modo silêncio ativado: sem alertas nem check-ins por 109 minutos, ou até você executar /pomodoro quiet de novo, ou bloquear a tela ou fechar a tampa por 3 minutos. A contagem continua.',
@@ -348,10 +317,6 @@ const ru: Messages = {
 		`${ruMinutes(minutes)} без перерыва. Встаньте и отведите взгляд от экрана на 3–5 минут.`,
 	alertLong: (minutes) =>
 		`${ruMinutes(minutes)} без перерыва. Серия из 4 помидоров завершена: сделайте перерыв на 15–30 минут.`,
-	back: (minutes, position) =>
-		`Вы вернулись через ${away(minutes, ' мин', ' ч')} · помидор ${position} из 4`,
-	backLong: (minutes) =>
-		`Вы вернулись через ${away(minutes, ' мин', ' ч')} · новая серия, помидор 1 из 4`,
 	quiet: 'тихо',
 	quietOn:
 		'Тихий режим включён: никаких уведомлений и сводок 109 минут или пока вы снова не выполните /pomodoro quiet, не заблокируете экран или не закроете крышку ноутбука на 3 минуты. Счёт продолжается.',
@@ -392,10 +357,6 @@ const zh: Messages = {
 		`已经${minutes}分钟没休息了。站起来，让视线离开屏幕3到5分钟。`,
 	alertLong: (minutes) =>
 		`已经${minutes}分钟没休息了。这一轮4个番茄钟已完成，休息15到30分钟吧。`,
-	back: (minutes, position) =>
-		`回来了，离开了${away(minutes, '分钟', '小时')} · 番茄钟 ${position}/4`,
-	backLong: (minutes) =>
-		`回来了，离开了${away(minutes, '分钟', '小时')} · 新一轮，番茄钟 1/4`,
 	quiet: '静音',
 	quietOn:
 		'静音已开启：109分钟内不提醒，也不做小结，除非你再次运行 /pomodoro quiet，或锁屏、合上笔记本满3分钟。计时照常进行。',

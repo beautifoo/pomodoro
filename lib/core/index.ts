@@ -85,8 +85,6 @@ type Effect =
 	// The count, and the warning while a break is due.
 	| { type: 'show'; label: string; warning?: string }
 	| { type: 'alert'; text: string; mark: string; sound: boolean }
-	// Back from a break: a toast, with no banner and no chime.
-	| { type: 'toast'; text: string }
 	// Add these to the tally.
 	| { type: 'tally'; entries: TallyEntry[] }
 
@@ -160,8 +158,6 @@ export interface Host {
 	show: (label: string, warning?: string) => void
 	// The agent's own alert.
 	notify: (text: string, mark: string) => Promise<void>
-	// A plain toast, which comes and goes on its own.
-	toast: (text: string) => void
 	// What the session keeps across a reload, to hand back to createInstance.
 	keep: (kept: Kept) => void
 }
@@ -279,7 +275,6 @@ export function createInstance(
 			else if (effect.type === 'show') host.show(effect.label, effect.warning)
 			else if (effect.type === 'alert')
 				await alert(effect.text, effect.sound, effect.mark)
-			else if (effect.type === 'toast') host.toast(effect.text)
 			else if (effect.type === 'tally')
 				await tally(now, effect.entries).catch(() => {})
 			else effect satisfies never
@@ -522,7 +517,6 @@ export function tick(
 		timer.breakStart ?? (isGap ? (timer.lastInput ?? timer.seenAt) : undefined)
 	let blockStart = timer.blockStart ?? now
 	let done = timer.done ?? 0
-	let away: number | undefined
 	const entries: TallyEntry[] = []
 	if (leftAt !== undefined) {
 		// Back at the first input of the run that counted again. Not a look from before the break began, which was stray
@@ -536,7 +530,7 @@ export function tick(
 		if (backAt - leftAt >= SHORT_BREAK) {
 			// The pomodoro up before the break counts, one cut short doesn't; a long break starts a new set. A break that
 			// began before any input of the person (at 0: no look or prompt yet) began long ago.
-			away = backAt - leftAt
+			const away = backAt - leftAt
 			const runMs = Math.max(0, leftAt - blockStart)
 			const upBefore = runMs >= POMODORO ? 1 : 0
 			done = away >= LONG_BREAK ? 0 : done + upBefore
@@ -591,20 +585,6 @@ export function tick(
 				: undefined,
 		},
 	)
-	// Back, once: this tick stores the timer without the break, so another session's has none to end. In whole minutes, as
-	// the count's; not from a break that began before any input, which has no length to tell, nor from one that began
-	// on an earlier day (the night, as the tally takes it), where coming back is just starting the day.
-	if (
-		away !== undefined &&
-		leftAt !== 0 &&
-		new Date(leftAt ?? 0).toDateString() === new Date(now).toDateString()
-	) {
-		const minutesAway = Math.floor(away / MINUTE)
-		effects.push({
-			type: 'toast',
-			text: `${tomato(settings)}${away >= LONG_BREAK ? text.backLong(minutesAway) : text.back(minutesAway, position)}`,
-		})
-	}
 	if (shouldAlert)
 		effects.push({
 			type: 'alert',

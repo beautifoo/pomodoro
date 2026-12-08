@@ -106,14 +106,7 @@ const world = (
 		notified.push(e.text)
 		return { value: { isSent: true, channel: 'ghostty' } }
 	})
-	// Each toast's text, and how long it stays.
-	const toasts: string[] = []
-	const toastMs: (number | undefined)[] = []
-	on('ui.toast', (_, e) => {
-		toasts.push(e.text)
-		toastMs.push(e.timeoutMs)
-		return { value: undefined }
-	})
+	on('ui.toast', () => ({ value: undefined }))
 	on('ui.status', (_, e) => {
 		status.push(e.text)
 		return { value: undefined }
@@ -135,8 +128,6 @@ const world = (
 		notified,
 		status,
 		labels,
-		toasts,
-		toastMs,
 		chimes,
 		registered,
 		invalidated,
@@ -314,25 +305,6 @@ test('in Italian, the count, /pomodoro and /config speak Italian', async ($, on)
 		description: 'x',
 		isHidden: false,
 	})
-})
-
-// The one banner and the one chime are the alert's.
-test('back from a break, a toast says so for 8 seconds, with no banner and no chime', async ($, on) => {
-	let leftAt = Infinity
-	const { clock, notified, chimes, toastMs } = world(on, (now) =>
-		now >= leftAt ? now - leftAt : 0,
-	)
-	await start($)
-	await clock.advance(25 * MIN)
-	leftAt = clock.now()
-	await clock.advance(4 * MIN)
-	leftAt = Infinity
-	await clock.advance(MIN)
-	expect({
-		toastMs: toastMs.at(-1),
-		banners: notified.length,
-		chimes: chimes.length,
-	}).toEqual({ toastMs: 8_000, banners: 1, chimes: 1 })
 })
 
 // A session 26 minutes into a pomodoro, with the person typing at its prompt and the main loop idle.

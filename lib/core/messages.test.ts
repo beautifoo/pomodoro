@@ -107,8 +107,6 @@ const said = (language: Language) => {
 		text.dueLong(100),
 		text.alert(52),
 		text.alertLong(100),
-		text.back(4, 2),
-		text.backLong(22),
 		text.quiet,
 		text.quietOn,
 		text.quietOff,
@@ -136,35 +134,21 @@ test('every language says everything in its own words', () => {
 	}
 })
 
-test('English reads as it always has, and the time away is in hours from 2 hours', () => {
+test('English reads as it always has', () => {
 	const { en } = messages
 	expect(en.count(3, 12)).toBe('3 of 4 · 12/25m')
 	expect(en.today(DAY)).toBe(
 		'Today: 🍅 3 pomodoros (yesterday 2), 1 long break, 2 late breaks, longest 75m',
 	)
-	expect(en.back(119, 2)).toBe('Back after 119m · pomodoro 2 of 4')
-	expect(en.backLong(840)).toBe('Back after 14h · new set, pomodoro 1 of 4')
-	expect(en.backLong(150)).toBe('Back after 2h · new set, pomodoro 1 of 4')
 	expect(en.quietOn).toBe(
 		'Quiet is on: no alerts or check-ins for 109 minutes, or until you run /pomodoro quiet again, or lock the screen or close the lid for 3 minutes. The count goes on.',
 	)
-	for (const language of Object.keys(messages) as Language[]) {
-		expect(messages[language].backLong(840)).toContain('14')
-		expect(messages[language].backLong(840)).not.toContain('840')
-		expect(messages[language].back(22, 2)).toContain('22')
-	}
 })
 
-// A count, a fraction, and a time away that reads as a time away, not a time of day.
+// A count and a fraction.
 test('Chinese and French read naturally', () => {
 	const { zh, fr } = messages
 	expect(zh.count(3, 12)).toBe('3/4 · 12/25分钟')
-	expect(zh.back(4, 2)).toBe('回来了，离开了4分钟 · 番茄钟 2/4')
-	expect(zh.backLong(840)).toBe('回来了，离开了14小时 · 新一轮，番茄钟 1/4')
-	expect(fr.back(4, 2)).toBe('Absence de 4 min · pomodoro 2 sur 4')
-	expect(fr.backLong(840)).toBe(
-		'Absence de 14 h · nouvelle série, pomodoro 1 sur 4',
-	)
 	expect(fr.today(DAY)).toEndWith(', record sans pause 75 min')
 })
 
