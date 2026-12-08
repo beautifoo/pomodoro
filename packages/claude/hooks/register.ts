@@ -21,6 +21,17 @@ let instance: Instance | undefined
 // The person's language, read at the session's start.
 let language: Language = 'en'
 
+// The line that tells the person about the check-in, in the transcript. A failure loses only the line.
+const tellPerson = async ($: EngineInterface, text: string) => {
+	try {
+		await $.session.append({
+			message: { type: 'system', content: [{ type: 'text', text }] },
+		})
+	} catch {
+		// Only the line is lost.
+	}
+}
+
 // Claude Code's side of core: the engine's clock, store, processes and UI, through the session's start's `$`.
 function host($: EngineInterface): Host {
 	return {
@@ -124,11 +135,7 @@ export const register: Register = (on, options) => {
 		const maybeNote = await instance?.maybeCheckIn()
 		if (maybeNote == null) return ran
 		const { checkIn, notice } = maybeNote
-		void $.session
-			.append({
-				message: { type: 'system', content: [{ type: 'text', text: notice }] },
-			})
-			.catch(() => {})
+		void tellPerson($, notice)
 		return { ...ran, context: [...(ran.context ?? []), checkIn] }
 	})
 

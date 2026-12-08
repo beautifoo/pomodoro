@@ -198,14 +198,17 @@ export function createInstance(
 	// first tick: then the tick comes first, so it finds the break from the input before the sleep, and a check-in due
 	// before it isn't sent.
 	let lastTickAt = 0
+	// A tick whose failure the next one retries.
+	const tryTick = async () => {
+		try {
+			await runTick()
+		} catch {
+			// The next tick tries again.
+		}
+	}
 	const catchUp = async () => {
 		const now = await host.now()
-		if (isRunning() && now - lastTickAt >= SHORT_BREAK)
-			try {
-				await runTick()
-			} catch {
-				// The next tick tries again.
-			}
+		if (isRunning() && now - lastTickAt >= SHORT_BREAK) await tryTick()
 	}
 
 	// The agent's alert, then the chime.
@@ -275,7 +278,7 @@ export function createInstance(
 		const timer = quietToggled((await host.load('timer')) ?? {}, now)
 		await host.save('timer', timer)
 		// Only where the clock runs, which is where the count shows.
-		if (isRunning()) await runTick().catch(() => {})
+		if (isRunning()) await tryTick()
 		return timer.quietAt != null
 			? messages[language].quietOn
 			: messages[language].quietOff
@@ -290,10 +293,9 @@ export function createInstance(
 	return {
 		start() {
 			if (cancelClock !== undefined || isStopped) return
-			// A failed tick is retried by the next one.
 			// ponytail: ticks per open session; share them across sessions if many sessions matter
-			void runTick().catch(() => {})
-			cancelClock = host.every(TICK, () => void runTick().catch(() => {}))
+			void tryTick()
+			cancelClock = host.every(TICK, () => void tryTick())
 		},
 		stop() {
 			isStopped = true
