@@ -21,7 +21,7 @@ Single-context repo:
 │   ├── 0002-the-papers-rhythm-without-timing-settings.md
 │   ├── 0003-the-persons-input-alone-as-presence.md
 │   ├── 0004-any-input-read-at-each-tick.md
-│   └── 0005-input-software-posted-is-no-presence.md
+│   └── 0005-input-counts-at-two-ticks-in-a-row.md
 ├── lib/core/
 └── packages/
     ├── claude/

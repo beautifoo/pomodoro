@@ -86,17 +86,15 @@ test('settingsFrom names every value of the wrong kind, takes an empty one as le
 type Pending = { at: number; every?: number; fn: () => void }
 
 // An agent in memory: a clock at T0, the store (open to the test, which ages it to stand for a stretch with no tick),
-// ioreg reporting `idle(now)` (null: no ioreg) and whether the screen is `locked(now)`, pmset saying whether software
-// `posted(now)` the last input (null: no pmset), the agent's own alert, and what the host was asked to do.
+// ioreg reporting `idle(now)` (null: no ioreg) and whether the screen is `locked(now)`, the agent's own alert, and what
+// the host was asked to do.
 function world({
 	idle = () => 0,
 	locked = () => false,
-	posted = () => false,
 	seed = {},
 }: {
 	idle?: (now: number) => number | null
 	locked?: (now: number) => boolean
-	posted?: (now: number) => boolean | null
 	seed?: Record<string, unknown>
 } = {}) {
 	let now = T0
@@ -120,11 +118,6 @@ function world({
 		},
 		run: async (argv) => {
 			runs.push(argv)
-			if (argv[0] === 'pmset') {
-				const isPosted = posted(now)
-				if (isPosted === null) throw new Error('no pmset')
-				return `   pid 389(WindowServer): [0x1] 00:00:01 UserIsActive named: "com.apple.iohideventsystem.queue.tickle${isPosted ? '.nxevent service:IOHIDSystem pid:42 process:Jiggler' : ' serviceID:1 service:AppleHIDKeyboardEventDriverV2 eventType:3'}"\n`
-			}
 			if (argv[0] !== 'ioreg') return ''
 			const ms = idle(now)
 			if (ms === null) throw new Error('no ioreg')
@@ -878,58 +871,14 @@ test("a stray key doesn't end a break", async () => {
 	expect(w.label()).toBe('🍅 on a break')
 })
 
-// The nudge is posted, and the key next to it is seen by one tick only.
-test("a stray key next to a jiggler's nudge doesn't end a break", async () => {
-	const nudge = T0 + 14 * MINUTE + 5_000
-	const w = world({
-		idle: inputs([
-			...steady(T0, T0 + 10 * MINUTE),
-			nudge,
-			T0 + 14 * MINUTE + 12_000,
-		]),
-		posted: (now) => now >= nudge && now < T0 + 14 * MINUTE + 12_000,
-	})
-	start(w)
-	await w.set(T0 + 15 * MINUTE)
-	expect(w.label()).toBe('🍅 on a break')
-})
-
-// When pmset can't run, two ticks in a row decide alone: steady use still counts.
-test('without pmset, steady use holds off a break', async () => {
-	const w = world({
-		idle: inputs(steady(T0, T0 + 10 * MINUTE)),
-		posted: () => null,
-	})
-	start(w)
-	await w.set(T0 + 10 * MINUTE)
-	expect(w.label()).toBe('🍅 1 of 4 · 10/25m')
-})
-
-// Without pmset nothing is named as posted, and two ticks in a row still never see a nudge once a minute.
-test("without pmset, a jiggler's nudge doesn't hold off a break", async () => {
+// A keep-awake app's jiggler nudges the mouse once a minute: one tick sees each nudge, never two in a row.
+test("a jiggler's nudge doesn't hold off a break", async () => {
 	const nudges = Array.from(
 		{ length: 5 },
 		(_, i) => T0 + (10 + i) * MINUTE + 12_000,
 	)
 	const w = world({
 		idle: inputs([...steady(T0, T0 + 10 * MINUTE), ...nudges]),
-		posted: () => null,
-	})
-	start(w)
-	await w.set(T0 + 14 * MINUTE)
-	expect(w.label()).toBe('🍅 on a break')
-})
-
-// A keep-awake app's jiggler nudges the mouse through software, which pmset names as posted: even one nudging every 5
-// seconds, which two ticks in a row would see, never counts.
-test("a jiggler's nudge doesn't hold off a break", async () => {
-	const nudges = Array.from(
-		{ length: 48 },
-		(_, i) => T0 + 10 * MINUTE + 5_000 + i * 5_000,
-	)
-	const w = world({
-		idle: inputs([...steady(T0, T0 + 10 * MINUTE), ...nudges]),
-		posted: (now) => now >= T0 + 10 * MINUTE + 5_000,
 	})
 	start(w)
 	await w.set(T0 + 14 * MINUTE)
@@ -1386,7 +1335,6 @@ test('a break from 0 is a long one', () => {
 				breakStart: 0,
 			},
 			isLocked: false,
-			isPosted: false,
 		},
 		DEFAULTS,
 		'en',

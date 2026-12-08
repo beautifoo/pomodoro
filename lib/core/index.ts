@@ -58,13 +58,12 @@ interface State {
 	awaitingSummary: boolean
 }
 
-// A tick, with the stored timer, whether the screen is locked, whether software posted the last input, and macOS's input
-// idle time (undefined: none, as off macOS or over SSH).
+// A tick, with the stored timer, whether the screen is locked, and macOS's input idle time (undefined: none, as off
+// macOS or over SSH).
 interface Tick {
 	now: number
 	timer: Timer
 	isLocked: boolean
-	isPosted: boolean
 	idleMs?: number
 }
 
@@ -110,12 +109,6 @@ function ioregIdleMs(stdout: string) {
 // The command that says whether the screen is locked (about 24 ms), in its "IOConsoleLocked" key, which Apple doesn't
 // document.
 export const LOCK = ['ioreg', '-n', 'Root', '-d', '1']
-
-// The command that names the source of the last input (about 20 ms), in WindowServer's "UserIsActive" assertion, which
-// Apple doesn't document either: input that software posted, as a mouse jiggler's nudge, is a `tickle.nxevent`; real
-// input names its device.
-export const ASSERTIONS = ['pmset', '-g', 'assertions']
-const POSTED = /UserIsActive named: "[^"]*\.nxevent/
 
 // An alert's chime (macOS).
 export const CHIME = ['afplay', '/System/Library/Sounds/Glass.aiff']
@@ -232,20 +225,17 @@ export function createInstance(
 		const now = await host.now()
 		lastTickAt = now
 		// ioreg sees the console's input, not an SSH session's. Where it gives nothing (not macOS) the person's prompts stand
-		// in, nothing is locked and nothing is posted.
+		// in, and nothing is locked.
 		const idleMs = remote ? undefined : ioregIdleMs(await output(IOREG))
 		const isLocked =
 			idleMs !== undefined &&
 			(await output(LOCK)).includes('"IOConsoleLocked" = Yes')
-		const isPosted =
-			idleMs !== undefined && POSTED.test(await output(ASSERTIONS))
 		const next = tick(
 			state,
 			{
 				now,
 				timer: (await host.load('timer')) ?? {},
 				isLocked,
-				isPosted,
 				idleMs,
 			},
 			settings,
@@ -362,7 +352,7 @@ const tomato = (settings: Settings, word = '') =>
 // Exported for its tests, which read the state an instance keeps to itself.
 export function tick(
 	previous: State,
-	{ now, timer, isLocked, isPosted, idleMs }: Tick,
+	{ now, timer, isLocked, idleMs }: Tick,
 	settings: Settings,
 	language: Language,
 ): { state: State; effects: Effect[] } {
@@ -373,11 +363,10 @@ export function tick(
 	// last tick comes at most 10 seconds before the lid closes, so a shorter sleep is no gap.
 	// ponytail: no session open counts from the last tick; store when a session ends if that matters
 	const isGap = timer.seenAt == null || now - timer.seenAt >= SHORT_BREAK
-	// The person's input since about the last tick: not what software posted (a jiggler's nudge), nor under the lock
-	// screen (a fumbled password, the password itself). With a second to spare, so a nudge or a key is new at one tick
-	// only.
+	// The person's input since about the last tick, not under the lock screen (a fumbled password, the password itself).
+	// With a second to spare, so a jiggler's nudge or a key is new at one tick only.
 	const inputAt =
-		idleMs !== undefined && idleMs < TICK - 1_000 && !isPosted && !isLocked
+		idleMs !== undefined && idleMs < TICK - 1_000 && !isLocked
 			? now - idleMs
 			: undefined
 	// The input the previous tick saw, when this one sees some too, not across a gap: the first of two in a row.
