@@ -18,6 +18,8 @@ test.each([
 	['中文', 'zh'],
 	['Brazilian Portuguese', 'pt'], // the first name of one of the 8 languages
 	['Chinese (Simplified)', 'zh'],
+	['Write it in French', 'fr'], // "it" is also the code of Italian
+	['Responde en español', 'es'], // "en" is also the code of English
 	['japanese', 'en'], // a setting that is not one of the 8 languages
 ] as const)(
 	"Claude Code's setting %p comes before the Mac's language",

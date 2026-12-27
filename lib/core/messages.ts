@@ -408,26 +408,30 @@ export const messages: Record<Language, Messages> = {
 // The command that prints the preferred languages of the Mac, with the first language first.
 const APPLE_LANGUAGES = ['defaults', 'read', '-g', 'AppleLanguages'] as const
 
-// The code of a language, its English name, and its name in that language, as a person can write it.
+// The English name of a language, and its name in that language, as a person can write it.
 const NAMES: Record<Language, string[]> = {
-	en: ['en', 'english'],
-	it: ['it', 'italian', 'italiano'],
-	de: ['de', 'german', 'deutsch'],
-	fr: ['fr', 'french', 'français', 'francais'],
-	es: ['es', 'spanish', 'español', 'espanol'],
-	pt: ['pt', 'portuguese', 'português', 'portugues'],
-	ru: ['ru', 'russian', 'русский'],
-	zh: ['zh', 'chinese', '中文', '汉语', '简体中文', '繁體中文'],
+	en: ['english'],
+	it: ['italian', 'italiano'],
+	de: ['german', 'deutsch'],
+	fr: ['french', 'français', 'francais'],
+	es: ['spanish', 'español', 'espanol'],
+	pt: ['portuguese', 'português', 'portugues'],
+	ru: ['russian', 'русский'],
+	zh: ['chinese', '中文', '汉语', '简体中文', '繁體中文'],
 }
 
-// The language of a name or a code, from its first word that is the code or name of a language in `LANGUAGES` (en-US,
-// pt_BR, Brazilian Portuguese, Chinese (Simplified)). Undefined: no word is.
+// The language of a name or a code, from its first word that is the name of a language in `LANGUAGES` (Brazilian
+// Portuguese, Chinese (Simplified)). If no word is, from its first word that is a code (en-US, pt_BR). A name comes
+// before a code, because some codes are also usual words (Write it in French). Undefined: no word is a name or a code.
 function named(name: string): Language | undefined {
 	const words = name.toLowerCase().split(/[^\p{L}]+/u)
-	for (const word of words) {
-		const found = LANGUAGES.find((language) => NAMES[language].includes(word))
-		if (found !== undefined) return found
-	}
+	const [byName] = words.flatMap((word) =>
+		LANGUAGES.filter((language) => NAMES[language].includes(word)),
+	)
+	const [byCode] = words.flatMap((word) =>
+		LANGUAGES.filter((language) => language === word),
+	)
+	return byName ?? byCode
 }
 
 // The free-text `language` setting of Claude Code. If there is no setting, the first preferred language of the Mac (the
