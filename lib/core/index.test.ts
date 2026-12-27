@@ -764,6 +764,31 @@ test('two sessions add each pomodoro and each break to the tally once', async ()
 		)
 })
 
+// Each session reads the timer before the other session stores it. Thus, both sessions find the same pomodoro and the
+// same break.
+test('two sessions that tick at the same moment add each pomodoro and each break to the tally once', async () => {
+	// The person uses the computer for 26 minutes, is away for 4 minutes, and then uses it again.
+	const w = worldAt(NINE, {
+		idle: inputs([...steady(nine(0), nine(26)), ...steady(nine(30), nine(31))]),
+	})
+	// This session reads the clock 1 millisecond after the other session, and it stores its data after the other session.
+	const late: Host = {
+		...w.host,
+		now: async () => w.now() + 1,
+		save: async (key, value) => {
+			await new Promise((resolve) => setImmediate(resolve))
+			await w.host.save(key, value)
+		},
+	}
+	start({ ...w, host: late })
+	start(w)
+	await w.set(nine(31))
+	expect((w.store.tally as TallyEntry[]).map((entry) => entry.kind)).toEqual([
+		'pomodoro',
+		'break',
+	])
+})
+
 // The tally keeps yesterday from its first minute, and no data from the day before yesterday.
 describe("yesterday's count, and the tally keeps today and yesterday", () => {
 	// A pomodoro from the day before yesterday, two from yesterday, and one today.

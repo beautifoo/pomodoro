@@ -266,12 +266,21 @@ export function createInstance(
 		}
 	}
 
-	// Adds `entries` to the tally, and removes the entries from before yesterday.
+	// Adds `entries` to the tally, and removes the entries from before yesterday. Two sessions that tick at the same moment
+	// find the same pomodoro or the same break. Thus, an entry that the tally has is not added again.
 	async function tally(now: number, entries: TallyEntry[]) {
 		const stored = (await host.load('tally')) ?? []
+		// The time that comes from the shared timer: the end of a pomodoro, or the start of a break. Each session measures
+		// the end of a break, and the results can be different by some milliseconds.
+		const sharedAt = (entry: TallyEntry) =>
+			entry.kind === 'break' ? entry.at - entry.ms : entry.at
 		await host.save('tally', [
 			...stored.filter((entry) => entry.at >= yesterdayStart(now)),
-			...entries,
+			...entries.filter((entry) =>
+				stored.every(
+					(old) => old.kind !== entry.kind || sharedAt(old) !== sharedAt(entry),
+				),
+			),
 		])
 	}
 
