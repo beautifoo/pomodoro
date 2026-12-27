@@ -729,6 +729,22 @@ test('a pomodoro is in the tally before the chime of its alert ends', async () =
 	expect(w.store.tally).toEqual([{ at: nine(25), kind: 'pomodoro' }])
 })
 
+// The limit is 2 minutes.
+test.each([
+	{ seconds: 118, alerts: 1 },
+	{ seconds: 122, alerts: 0 },
+])(
+	'alerts at minute 25, after $seconds seconds with no input: $alerts',
+	async ({ seconds, alerts }) => {
+		const w = world({
+			idle: inputs(steady(T0, T0 + 25 * MINUTE - seconds * 1_000)),
+		})
+		start(w)
+		await w.set(T0 + 25 * MINUTE)
+		expect(w.notified).toHaveLength(alerts)
+	},
+)
+
 describe('a person who is away for more than 2 minutes at minute 25 gets no alert', () => {
 	const away = async () => {
 		const w = world({
