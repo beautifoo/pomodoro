@@ -528,6 +528,8 @@ export function tick(
 				: undefined,
 		},
 	)
+	// Before the alert, because the alert waits for its chime, and the session can stop during that time.
+	if (entries.length > 0) effects.push({ type: 'tally', entries })
 	if (shouldAlert)
 		effects.push({
 			type: 'alert',
@@ -535,7 +537,6 @@ export function tick(
 			mark: tomato(settings),
 			sound: settings.sound,
 		})
-	if (entries.length > 0) effects.push({ type: 'tally', entries })
 	// One check-in for each pomodoro, thus for each stretch, after the pomodoro is completed and until a break, but not
 	// while quiet is on. Its key is the end of the pomodoro.
 	const due = isDue

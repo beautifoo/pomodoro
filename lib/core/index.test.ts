@@ -700,6 +700,16 @@ describe('a person who makes no input from minute 23:30, and starts a break at t
 	})
 })
 
+// The session can stop while the chime plays.
+test('a pomodoro is in the tally before the chime of its alert ends', async () => {
+	const w = worldAt(NINE)
+	const run = (argv: readonly string[]) =>
+		argv === CHIME ? new Promise<string>(() => {}) : w.host.run(argv)
+	start({ ...w, host: { ...w.host, run } })
+	await w.set(nine(25))
+	expect(w.store.tally).toEqual([{ at: nine(25), kind: 'pomodoro' }])
+})
+
 describe('a person who is away for more than 2 minutes at minute 25 gets no alert', () => {
 	const away = async () => {
 		const w = world({
