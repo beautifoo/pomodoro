@@ -319,6 +319,21 @@ test('a gap with no tick (sleep, no session open) counts as a break', async () =
 	expect(w.notified.length).toBe(1)
 })
 
+// After the sleep, one session ticks first and refreshes the shared timer. Thus, the shared timer shows no gap to the
+// other session.
+test('a closed lid is a break when two sessions are open', async () => {
+	// The person uses the computer until minute 20, closes the lid for 10 minutes, and then uses the computer again. The
+	// two sessions tick 3 seconds apart.
+	const w = world()
+	start(w)
+	await w.advance(3_000)
+	start(w)
+	await w.set(T0 + 20 * MINUTE)
+	w.sleep(10 * MINUTE)
+	await w.advance(MINUTE)
+	expect(w.label()).toBe('🍅 1 of 4 · 0/25m')
+})
+
 describe('stop cancels the clock, and no tick runs after it', () => {
 	// This gives the clock before and after the stop. It also gives the labels that the instance showed and the commands
 	// that it ran, at the stop and 10 minutes after it.

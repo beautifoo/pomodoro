@@ -386,8 +386,12 @@ export function tick(
 			? now - idleMs
 			: undefined
 	// The input that the previous tick saw, if this tick also sees input, but not across a gap. It is the first input of
-	// two ticks in a row.
-	const firstAt = inputAt != null && !isGap ? previous.inputAt : undefined
+	// two ticks in a row. The age of that input shows the gap. The shared timer possibly does not show it, because a
+	// different session can tick first after a sleep.
+	const firstAt =
+		inputAt != null && now - (previous.inputAt ?? 0) < SHORT_BREAK
+			? previous.inputAt
+			: undefined
 	const state = {
 		...previous,
 		lockedSince,
