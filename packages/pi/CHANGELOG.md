@@ -1,5 +1,11 @@
 # @beautifoo/pi-pomodoro
 
+## 0.6.2
+
+### Patch Changes
+
+- 226a58d: In Pi, one Enter runs `/pomodoro quiet` and `/pomodoro today` when you type the full word. Before this version, the first Enter only accepted the suggestion.
+
 ## 0.6.1
 
 ### Patch Changes

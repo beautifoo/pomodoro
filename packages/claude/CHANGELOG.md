@@ -1,5 +1,11 @@
 # @beautifoo/claude-pomodoro
 
+## 0.10.2
+
+### Patch Changes
+
+- 7eff078: When the `language` setting is a sentence, the plugin uses the language that the sentence names. Before this version, "Write it in French" gave Italian, because "it" is also the code of Italian.
+
 ## 0.10.1
 
 ### Patch Changes
