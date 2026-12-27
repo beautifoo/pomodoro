@@ -170,8 +170,6 @@ export type Instance = {
 	// The clock: only where the agent shows the count.
 	start: () => void
 	stop: () => void
-	// One tick immediately, the same as a tick of the clock.
-	tick: () => Promise<void>
 	// A prompt that the person sent: input of the person. The work of the agent does not show that the person is there.
 	prompt: () => Promise<void>
 	// On a tool result of the main loop: the check-in after a pomodoro is completed, with the line that tells the person.
@@ -318,7 +316,6 @@ export function createInstance(
 			isStopped = true
 			cancelClock?.()
 		},
-		tick: runTick,
 		async prompt() {
 			await catchUp()
 			const now = await host.now()

@@ -1170,15 +1170,15 @@ test("a jiggler's nudge doesn't hold off a break", async () => {
 	expect(w.label()).toBe('🍅 on a break')
 })
 
-test('3 minutes away is a break, 2 minutes 59 is not', async () => {
-	// The person uses the computer until minute 10.
-	const w = world({ idle: inputs(steady(T0, T0 + 10 * MINUTE)) })
-	const pomodoro = start(w)
-	await w.set(T0 + 12 * MINUTE + 59_000)
-	await pomodoro.tick()
-	expect(w.label()).toBe('🍅 1 of 4 · 12/25m')
+// A tick sees only the input of the last 9 seconds. Thus, 2 minutes 58 is the longest time below the limit.
+test.each([
+	['3 minutes away is a break', 10 * MINUTE, '🍅 on a break'],
+	['2 minutes 58 away is no break', 10 * MINUTE + 2_000, '🍅 1 of 4 · 13/25m'],
+])('%s', async (_, lastInput, label) => {
+	const w = world({ idle: inputs(steady(T0, T0 + lastInput)) })
+	start(w)
 	await w.set(T0 + 13 * MINUTE)
-	expect(w.label()).toBe('🍅 on a break')
+	expect(w.label()).toBe(label)
 })
 
 describe('2 minutes 40 seconds away is no break', () => {
