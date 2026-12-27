@@ -1,5 +1,13 @@
 # @beautifoo/claude-pomodoro
 
+## 0.10.1
+
+### Patch Changes
+
+- 4cdd750: A pomodoro counts as soon as its alert comes. Before this version, it did not count if your last input was before minute 25, for example when you read at the end and then stood up at the chime. Also, the warning and the check-in come only for a pomodoro that counts.
+- 694ff23: When two or more sessions are open, the timer finds the break of a closed lid. Before this version, the timer could miss this break, also after some hours. Then the alert came too early, and the stretch in `/pomodoro today` was too long.
+- 47a90a3: When two or more sessions are open, the tally contains each pomodoro and each break only one time. Before this version, two sessions that ticked at the same moment could add the same pomodoro or the same break two times.
+
 ## 0.10.0
 
 ### Minor Changes
