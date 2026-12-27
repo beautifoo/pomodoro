@@ -121,9 +121,6 @@ export default async function (pi: ExtensionAPI) {
 			kept: kept?.type === 'custom' ? kept.data : undefined,
 		})
 		if (isTui) instance.start()
-		// The smoke test (scripts/pi-smoke.ts) runs where the clock does not start. EVAL_POMODORO_TICK makes one tick
-		// before the first prompt, on the timer that the test stored.
-		else if (process.env.EVAL_POMODORO_TICK) await instance.tick()
 	})
 
 	pi.on('session_shutdown', () => {

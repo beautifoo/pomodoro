@@ -110,7 +110,7 @@ bun run test
 claude --plugin-dir packages/claude
 ```
 
-`bun run build` copies `index.ts` (as `core.ts`), `messages.ts` and `timer.ts` from `lib/core/` to `packages/claude/hooks/` and `packages/pi/` (git ignores the copies). The cause: a Claude Code plugin can import only the files in the plugin. Run the build again after you edit core. `bun run test` runs the tests of core, of the plugin and of the extension, and a smoke test. The smoke test runs Pi with the extension against a scripted model on localhost.
+`bun run build` copies `index.ts` (as `core.ts`), `messages.ts` and `timer.ts` from `lib/core/` to `packages/claude/hooks/` and `packages/pi/` (git ignores the copies). The cause: a Claude Code plugin can import only the files in the plugin. Run the build again after you edit core. `bun run test` runs the tests of core, of the plugin and of the extension, and a smoke test. The smoke test packs the extension as npm publishes it, and runs `/pomodoro` in Pi with that package.
 
 The last command starts a session that loads the mod from the folder, and when you save a file, the session reloads it. Each load also writes the types of the `claude-code` module for your Claude Code version into `packages/claude/.claude-plugin/types/` (git ignores it). `packages/claude/tsconfig.json` points your editor and `tsc -p packages/claude` to these types. Thus, run the last command one time after you clone the repository.
 
