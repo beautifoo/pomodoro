@@ -171,7 +171,8 @@ export default async function (pi: ExtensionAPI) {
 		// The Pi equivalent of the argument hint of Claude Code.
 		getArgumentCompletions: (prefix) => {
 			const items = ['today', 'quiet']
-				.filter((value) => value.startsWith(prefix))
+				// While Pi shows a suggestion, Enter only accepts it. Thus, a full word gets none, and one Enter runs it.
+				.filter((value) => value !== prefix && value.startsWith(prefix))
 				.map((value) => ({ value, label: value }))
 			return items.length > 0 ? items : null
 		},

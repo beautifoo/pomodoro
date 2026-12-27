@@ -381,6 +381,14 @@ test.each([
 	])
 })
 
+test.each(['today', 'quiet'])(
+	'/pomodoro suggests nothing for the full word %s',
+	async (word) => {
+		const { command } = await open()
+		expect(await command?.getArgumentCompletions?.(word)).toBeNull()
+	},
+)
+
 test('the settings file removes the tomato from the alert', async () => {
 	const { notified } = await open({
 		isUp: true,
