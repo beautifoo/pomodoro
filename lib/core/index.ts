@@ -52,6 +52,8 @@ export function settingsFrom(
 // that the check-in told the agent to write.
 interface State {
 	lastInput?: number
+	// The time of the last tick of this session.
+	tickAt?: number
 	// The time of the input that the last tick saw, if the tick saw input.
 	inputAt?: number
 	lockedSince?: number
@@ -395,14 +397,15 @@ export function tick(
 			? now - idleMs
 			: undefined
 	// The input that the previous tick saw, if this tick also sees input, but not across a gap. It is the first input of
-	// two ticks in a row. The age of that input shows the gap. The shared timer possibly does not show it, because a
-	// different session can tick first after a sleep.
+	// two ticks in a row. The time since the last tick of this session shows the gap. The shared timer possibly does not
+	// show it, because a different session can tick first after a sleep.
 	const firstAt =
-		inputAt != null && now - (previous.inputAt ?? 0) < SHORT_BREAK
+		inputAt != null && now - (previous.tickAt ?? 0) < SHORT_BREAK
 			? previous.inputAt
 			: undefined
 	const state = {
 		...previous,
+		tickAt: now,
 		lockedSince,
 		inputAt,
 		// Input counts when two ticks in a row saw it. Thus, one accidental key does not count. On a first installation,

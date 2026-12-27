@@ -335,6 +335,25 @@ test('a closed lid is a break when two sessions are open', async () => {
 	expect(w.label()).toBe('🍅 1 of 4 · 0/25m')
 })
 
+// The input that the last tick saw can be 9 seconds before that tick. This must not make the time away longer.
+test('a lid closed for 2 minutes 45 seconds is no break, also after some seconds with no input', async () => {
+	// The last tick before the sleep, at minute 20, sees the input of 8 seconds before. No tick sees the last input.
+	const closedAt = T0 + 20 * MINUTE + 9_000
+	const openedAt = closedAt + 165_000
+	const w = world({
+		idle: inputs([
+			...steady(T0, T0 + 20 * MINUTE - 8_000),
+			closedAt,
+			...steady(openedAt, openedAt + MINUTE),
+		]),
+	})
+	start(w)
+	await w.set(closedAt)
+	w.sleep(165_000)
+	await w.advance(30_000)
+	expect(w.label()).toBe('🍅 1 of 4 · 23/25m')
+})
+
 describe('stop cancels the clock, and no tick runs after it', () => {
 	// This gives the clock before and after the stop. It also gives the labels that the instance showed and the commands
 	// that it ran, at the stop and 10 minutes after it.
