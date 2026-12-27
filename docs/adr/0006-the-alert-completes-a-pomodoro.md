@@ -4,7 +4,7 @@ Two rules told when a pomodoro was completed. The alert, the warning and the che
 
 The plugin sees no difference between two persons. One person reads from minute 23:30, hears the chime and stands up. The other person leaves at minute 23:30, and the chime comes at an empty desk. Thus, the two pomodoros must have the same result.
 
-The decision: the two pomodoros count, and there is one rule. A pomodoro is completed when its 25 minutes are over and the person is at the computer. The person is at the computer if there was input in the last 2 minutes and the screen is not locked, as for the alert. The set, the tally, the alert, the warning and the check-in all use this rule. While quiet is on, the pomodoro counts with no alert.
+The decision: the two pomodoros count, and there is one rule. A pomodoro is completed when its 25 minutes are over and the person is at the computer. The person is at the computer if there was input in the last 2 minutes and the screen is not locked, as for the alert. The set, the tally, the alert, the warning and the check-in all use this rule. While quiet is on, no input is necessary, and the pomodoro counts with no alert.
 
 ## Considered Options
 

@@ -7,7 +7,7 @@ A tool in coding agents that tells the person to start breaks. At the end of a p
 ### Time
 
 **Pomodoro**:
-25 minutes at the computer, the unit of the Pomodoro Technique. A pomodoro counts at the end of its 25 minutes. If a break stops it before that, it does not count. The next pomodoro starts only after a break. Until a break occurs, the pomodoro stays at its end.
+25 minutes at the computer, the unit of the Pomodoro Technique. A pomodoro is completed, and it counts, when its 25 minutes are over and the person is at the computer. For this, the last input is not more than 2 minutes before (or quiet is on), and the screen is not locked. If a break stops the pomodoro before that, it does not count. The next pomodoro starts only after a break. Until a break occurs, the pomodoro stays at its end.
 _Avoid_: block, work block, work period
 
 **Set**:
@@ -42,7 +42,7 @@ The condition that `/pomodoro quiet` sets on, for a meeting or a demo. The count
 _Avoid_: mute, meeting mode, do not disturb
 
 **Shared timer**:
-The data that all sessions of one agent share: the start of the stretch since the last break, the pomodoros of the set before this stretch, the last tick, the last alert, the last input of the person, the break in progress, and if quiet is on.
+The data that all sessions of one agent share: the start of the stretch since the last break, if the pomodoro of this stretch counts, the pomodoros of the set before this stretch, the last tick, the last alert, the last input of the person, the break in progress, and if quiet is on.
 
 ### Agents
 
@@ -82,7 +82,7 @@ The pomodoros and breaks of the person, of today and yesterday, from all reposit
 - An **Agent** keeps one **Shared timer**, which all its **Sessions** read and write. Claude Code and Pi keep one each.
 - A **Break** stops the **Pomodoro** in progress, and the next **Pomodoro** starts after the **Break**. Without a **Break**, the next **Pomodoro** does not start.
 - A **Short break** keeps the **Set**, and a **Long break** starts a new **Set**. After the end of the fourth **Pomodoro** of a **Set**, the **Alert**, the warning and the **Check-in** tell the person to start a **Long break**, until a **Long break** occurs.
-- The first **Alert** comes at the end of a **Pomodoro**. Then an **Alert** comes at intervals of 5 minutes until a **Break**: one time for each **Agent**, and not at all while **Quiet** is on.
+- The first **Alert** comes at the end of a **Pomodoro**, and a **Pomodoro** that has an **Alert** counts, also if the person makes no more **Input**. Then an **Alert** comes at intervals of 5 minutes until a **Break**: one time for each **Agent**, and not at all while **Quiet** is on.
 - Each **Session** gets a maximum of one **Check-in** for each **Pomodoro**: on the first tool result of its **Main loop** after the end of the **Pomodoro** and before a **Break**. A **Session** gets no **Check-in** while **Quiet** is on.
 - A **Check-in** gets a maximum of one **Summary**, which goes into the **Log**.
 
@@ -98,3 +98,4 @@ The pomodoros and breaks of the person, of today and yesterday, from all reposit
 - "Pomodoro" is the name of the software and of its unit, as in the technique ("the Pomodoro Technique", "a Pomodoro"). The decision: "Pomodoro" with no article is the software (the Claude Code plugin and the Pi extension), and "a pomodoro" is the unit. The word in the count without the emoji ("pomodoro 3 of 4 · 12/25m", "pomodoro on a break") is the name of the software.
 - "block", "work block" and "work period" were other words for a **Pomodoro**. The decision: use **Pomodoro**, the word of the technique. The code keeps `blockStart` (in the shared timer) for the start of the stretch since the last break.
 - Here, a **Pomodoro** follows the lengths of the paper (Cirillo, _The Pomodoro Technique_, v1.3, 2007): 25 minutes, a **Short break** from 3 minutes, and a **Long break** from 15 minutes after a **Set** of four. A **Pomodoro** that stops before its end does not count. The differences from the paper: a **Pomodoro** starts automatically with the first input after a break, not for a task. Also, the plugin finds a break, and the person does not start a break when the timer gives a signal. Thus, the **Pomodoro** stays at its end until a break occurs, and the **Alert** is for this condition.
+- The last **Input** can come up to 2 minutes before the end of a **Pomodoro**. The plugin sees no difference between a person who reads and a person who left. The decision: the **Pomodoro** counts, because its **Alert** comes ([ADR 0006](docs/adr/0006-the-alert-completes-a-pomodoro.md)).
