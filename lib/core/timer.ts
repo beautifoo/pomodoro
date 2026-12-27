@@ -5,7 +5,7 @@
 // session. `blockStart` is the start of the work since the last break, and `done` is the number of pomodoros of the set
 // before it. `lastInput` is the last input of the person (while quiet is on, the person is there until a tick sees the
 // screen locked). `breakStart` is the start of the break in progress. `quietAt` is the time when /pomodoro quiet
-// started quiet, while quiet is on. `counted` tells if the pomodoro of this stretch is in the tally.
+// started quiet, while quiet is on. `counted` tells if the pomodoro of this stretch is completed, thus in the tally.
 export interface Timer {
 	blockStart?: number
 	done?: number

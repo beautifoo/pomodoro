@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import fc from 'fast-check'
 import plugin from '../../packages/claude/.claude-plugin/plugin.json'
 import {
 	CHIME,
@@ -669,6 +670,87 @@ test('a pomodoro cut short by a break is not in the tally', async () => {
 	await w.set(nine(30))
 	expect(await pomodoro.command('today')).toBe(
 		'Today: no pomodoros at this time.',
+	)
+})
+
+// The plugin sees no difference between a person who reads and a person who left. Thus, the alert decides.
+describe('a person who makes no input from minute 23:30, and starts a break at the alert', () => {
+	const obeyed = async () => {
+		const w = worldAt(NINE, {
+			idle: inputs([
+				...steady(nine(0), nine(23) + 30_000),
+				...steady(nine(31), nine(32)),
+			]),
+		})
+		const pomodoro = start(w)
+		await w.set(nine(31) + 30_000)
+		return { w, pomodoro }
+	}
+
+	test('the set counts the pomodoro', async () => {
+		const { w } = await obeyed()
+		expect(w.label()).toBe('🍅 2 of 4 · 0/25m')
+	})
+
+	test('the day has one pomodoro, and its longest stretch is 25 minutes', async () => {
+		const { pomodoro } = await obeyed()
+		expect(await pomodoro.command('today')).toBe(
+			'Today: 🍅 1 pomodoro (yesterday 0), 0 long breaks, 0 late breaks, longest 25m',
+		)
+	})
+})
+
+describe('a person who is away for more than 2 minutes at minute 25 gets no alert', () => {
+	const away = async () => {
+		const w = world({
+			idle: inputs(steady(T0, T0 + 22 * MINUTE + 40_000)),
+		})
+		const pomodoro = start(w)
+		await w.set(T0 + 25 * MINUTE + 10_000)
+		return { w, pomodoro }
+	}
+
+	test('and no warning', async () => {
+		const { w } = await away()
+		expect(w.shows.at(-1)).toEqual({
+			label: '🍅 1 of 4 · 25/25m',
+			warning: undefined,
+		})
+	})
+
+	test('and the agent gets no check-in', async () => {
+		const { pomodoro } = await away()
+		expect(await pomodoro.maybeCheckIn()).toBeNull()
+	})
+})
+
+test('a pomodoro counts if its alert came, and no other pomodoro counts', async () => {
+	await fc.assert(
+		fc.asyncProperty(
+			fc.integer({ min: 20 * 60, max: 30 * 60 }),
+			fc.integer({ min: 0, max: 20 * 60 }),
+			async (from, seconds) => {
+				// The person uses the computer for 60 minutes, but makes no input for `seconds` after the second `from`.
+				const leftAt = NINE + from * 1_000
+				const backAt = leftAt + seconds * 1_000
+				const w = worldAt(NINE, {
+					idle: (now) => (now >= leftAt && now < backAt ? now - leftAt : 0),
+				})
+				// The end of each pomodoro that had an alert. The instance stores the timer before the alert.
+				const announced = new Set<number>()
+				const notify = async () => {
+					const { blockStart = 0 } = w.store.timer as Timer
+					announced.add(blockStart + 25 * MINUTE)
+				}
+				start({ ...w, host: { ...w.host, notify } })
+				await w.set(nine(60))
+				expect(
+					(w.store.tally as TallyEntry[])
+						.filter((entry) => entry.kind === 'pomodoro')
+						.map((entry) => entry.at),
+				).toEqual([...announced])
+			},
+		),
 	)
 })
 

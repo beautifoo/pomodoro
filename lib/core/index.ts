@@ -456,7 +456,7 @@ export function tick(
 		timer.breakStart ?? (isGap ? (timer.lastInput ?? timer.seenAt) : undefined)
 	let blockStart = timer.blockStart ?? now
 	let done = timer.done ?? 0
-	// If the pomodoro of the stretch since the last break is in the tally (0.7.0 kept a count).
+	// If the pomodoro of the stretch since the last break is completed, and thus in the tally (0.7.0 kept a count).
 	let isCounted = Boolean(timer.counted)
 	const entries: TallyEntry[] = []
 	if (leftAt !== undefined) {
@@ -472,7 +472,7 @@ export function tick(
 			// prompt at that time) started a long time before.
 			const away = backAt - leftAt
 			const runMs = Math.max(0, leftAt - blockStart)
-			const isUpBefore = runMs >= POMODORO
+			const isUpBefore = isCounted || runMs >= POMODORO
 			done = away >= LONG_BREAK ? 0 : done + (isUpBefore ? 1 : 0)
 			// These go into the tally: the pomodoro if no tick saw it completed (the lid closed immediately after it), and the
 			// break if it started after the first input. A break before the first input has no length to show. The pomodoro of
@@ -487,28 +487,25 @@ export function tick(
 	}
 	const worked = now - blockStart
 	const minutes = Math.floor(worked / MINUTE)
-	// A pomodoro goes into the tally when the input of the person is 25 minutes after the start of the stretch. The first
-	// session that ticks at that time adds it. If the pomodoro is completed only after the last input of the person, the
-	// break stopped it before its end, as in the set.
-	const isUp = lastInput - blockStart >= POMODORO
+	// After the person is away for some time, or while the screen is locked, the person is possibly on the break.
+	const isHere = idle < AWAY && lockedSince === undefined
+	// The pomodoro is completed when its 25 minutes are over and the person is at the computer. The set, the tally, the
+	// alert, the warning and the check-in all use this. Thus, a pomodoro counts if its alert came, also if the person made
+	// no more input (docs/adr/0006). The first session that ticks at that time adds the pomodoro to the tally.
+	const isUp = isCounted || (isHere ? now : lastInput) - blockStart >= POMODORO
 	if (isUp && !isCounted)
 		entries.push({ at: blockStart + POMODORO, kind: 'pomodoro' })
 	// After a pomodoro is completed, it is time for a break, but not while quiet is on. Then the count continues, but the
 	// alert, the warning and the notes to the agent do not tell about a break.
-	const isDue = worked >= POMODORO && !isQuiet
+	const isDue = isUp && !isQuiet
 	// The pomodoro in progress in the set. The next pomodoro starts only after a break. Thus, a completed pomodoro stays
 	// at 25 minutes until the break. After the pomodoro is completed: if the set is completed, from the fourth pomodoro
 	// until a long break.
 	const position = done + 1
 	const isSetUp = position >= SET
 	const alertedAt = timer.alertedAt ?? 0
-	// No alert after the person is away for some time, and no alert while the screen is locked. Possibly, the person is on
-	// the break at this time.
 	const shouldAlert =
-		isDue &&
-		idle < AWAY &&
-		lockedSince === undefined &&
-		(alertedAt < blockStart || now - alertedAt >= REPEAT)
+		isDue && isHere && (alertedAt < blockStart || now - alertedAt >= REPEAT)
 
 	effects.push(
 		{
@@ -520,7 +517,7 @@ export function tick(
 				done,
 				alertedAt: shouldAlert ? now : alertedAt,
 				quiet: isQuiet,
-				counted: isCounted || isUp,
+				counted: isUp,
 			}),
 		},
 		{
@@ -635,7 +632,8 @@ function today(
 					).length,
 					// The stretches that continue 5 minutes or more after the end of their pomodoro, also the stretch in progress.
 					late: stretches.filter((ms) => ms >= POMODORO + REPEAT).length,
-					longest: Math.floor(Math.max(0, ...stretches) / MINUTE),
+					// The last input can come before the end of the pomodoro. But a day with a pomodoro has 25 minutes or more.
+					longest: Math.floor(Math.max(POMODORO, ...stretches) / MINUTE),
 				})
 	return [
 		head,
