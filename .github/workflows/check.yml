@@ -57,12 +57,13 @@ jobs:
         # An exact version, since Bun keeps the lockfile's for a tag like latest.
         run: |
           v=$(npm view @earendil-works/pi-coding-agent version)
-          sed -i "s#\"@earendil-works/pi-coding-agent\": \"[0-9.]*\"#\"@earendil-works/pi-coding-agent\": \"$v\"#" packages/pi/package.json
+          sed -i -E "s#(\"@earendil-works/pi-(ai|coding-agent)\": )\"[0-9.]+\"#\1\"$v\"#" packages/pi/package.json
           bun install
           echo "Pi $v"
       - run: bun run build
       - run: bunx tsc -p packages/pi
       - run: bun scripts/pi-smoke.ts
+      - run: bun test packages/pi
 
   # Publishes each package whose version is not on npm yet, through npm trusted publishing: no token. It waits for the
   # checks on the oldest and newest Claude Code and on the newest Pi. A blocked publish runs again at the next push, but
